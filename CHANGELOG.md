@@ -2,6 +2,43 @@
 
 All notable changes to the Dogwood policy language are documented here.
 
+## 2026-12-01
+
+### Added
+
+- **values**: Cedar's `datetime`, `duration`, and `ipaddr` values.
+  `Value::extension(constructor, arg)` builds one, a trace
+  writes it as Cedar does (`datetime("2024-01-01T00:00:00Z")`), and
+  `Event::from_request` reads it off a Cedar request; Cedar receives the
+  extension value itself, in the request context, an entity attribute, or a
+  provider output. Before, such a value reached Cedar as a record, and written
+  in a trace as the string `datetime("…")`, so a condition comparing it with an
+  extension value erred and its policy was skipped. An argument Cedar does not
+  accept (`datetime("yesterday")`) denies the whole decision with Cedar's
+  error (`context build: …` for a context value)
+
+### Changed
+
+- **traces**: `decimal("1.50")` in a trace is the decimal `1.50`; it was the
+  string `decimal("1.50")`
+- **temporal**: temporal matching reads a trace's `decimal("…")`,
+  `datetime("…")`, `duration("…")`, and `ip("…")` as those values too. A
+  temporal decimal literal (`input.amount: decimal("1.50")`) now matches a
+  trace's `decimal("1.50")` or `decimal("1.5")`, which it did not match as a
+  string, so such a `formerly` holds where it did not; and a trace
+  `datetime("…")` equals the same value built with `Value::extension`, so a
+  correlation such as `input.at: context.input.at` holds across the two. A
+  string literal of the constructor text (`input.at: "datetime(\"…\")"`) no
+  longer matches the trace value. In
+  temporal matching a `datetime`, `duration`, or `ipaddr` value is compared by
+  its text: `datetime("2024-01-01T00:00:00Z")` and
+  `datetime("2024-01-01T00:00:00.000Z")` are different there, though Cedar
+  compares them equal
+- **providers**: a provider argument that reads a `datetime`, `duration`, or
+  `ipaddr` value written in a trace receives the value as `Value::extension`
+  holds it, the record `{__extn: {fn: "datetime", arg: "…"}}`; it received the
+  string `datetime("…")`
+
 ## 2026-11-11
 
 ### Fixed

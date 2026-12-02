@@ -1192,7 +1192,13 @@ The Cedar context `κ` is an ordered record with three groups of keys
    action clause, scope constraints, or conditions (see [the provider
    contract](05-information-providers.md#the-provider-contract)).
 
-Value mapping (`value_to_expr`, **A-Context-ValueMap**) is the obvious one, with
+Value mapping (`value_to_expr`, **A-Context-ValueMap**) is the obvious one. A
+record that is Cedar's JSON escape for an extension value,
+`{"__extn": {"fn": F, "arg": A}}` (what `Value::extension` builds and a trace
+writes `datetime("…")`), becomes that extension value: `ip`, `datetime`,
+`duration`, or `decimal`. Cedar checks `A` when it builds the context, and an
+`A` it does not accept fails the decision closed (**A-Context-Extension**). The
+same mapping builds entity attributes and provider outputs. There are
 two lossy cases worth flagging: `Null` and a record-construction failure both
 collapse to the **empty string** literal. An entity *value inside the context*
 uses a **sentinel** (`Drupe::Gateway::"unknown"`) on a malformed UID rather

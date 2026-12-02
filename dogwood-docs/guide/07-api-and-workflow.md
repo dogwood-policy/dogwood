@@ -344,12 +344,17 @@ pub enum Value {
 }
 
 impl Value {
+    pub fn extension(constructor: &str, arg: &str) -> Value; // Cedar extension value, e.g. ("datetime", "2024-01-01T00:00:00Z")
     pub fn dom_eq(&self, other: &Value) -> bool; // structural eq with decimal canonicalization
     pub fn as_int(&self) -> Option<i64>;         // integer view; None if not an Int
 }
 ```
 
-The constructors you will use most are `Value::String(s.to_string())` and `Value::Int(n)`, as in the tour. `Decimal` is canonical text; `Entity` / `Array` / `Object` build the structured shapes.
+The constructors you will use most are `Value::String(s.to_string())` and `Value::Int(n)`, as in the tour. `Decimal` is canonical text; `Entity` / `Array` / `Object` build the structured shapes. `Value::extension(constructor, arg)` builds a value of one of Cedar's extension types, by its constructor: `"datetime"`, `"duration"`, `"ip"`, or `"decimal"`. A `decimal` is a `Value::Decimal`; the others are held as Cedar's JSON escape for an extension value, `{"__extn": {"fn": …, "arg": …}}`, which is also what `Event::from_request` reads off a Cedar request. The Drupe template's `system.now` is a `datetime`:
+
+```rust
+builder.request_context("system", "now", Value::extension("datetime", "2024-01-01T00:00:00Z"))
+```
 
 ### Authorizer, AuthorizerBuilder, Response, Diagnostics, Decision
 
@@ -567,7 +572,7 @@ pub fn parse_trace(log: &str) -> Result<Vec<Event>, Error>;
 pub fn replay_log(policies: LoweredPolicySet, log: &str) -> Result<String, Error>;
 ```
 
-- `parse_trace(log)` — parse a `.log` trace into its sequence of `Event`s. Each non-blank line is one timepoint of the form `@<ts> [envelopes] <Action>(<field>: <value>, …)` (the optional `scope` / `entities` / `request_context` envelopes are described below). Values use Cedar surface forms (entity refs `Ns::Type::"id"`, strings, integers, decimals, `true`/`false`, arrays, objects). Feed the events to an `Authorizer` in order to replay them. On failure it returns `Error::TraceParse("…")`.
+- `parse_trace(log)` — parse a `.log` trace into its sequence of `Event`s. Each non-blank line is one timepoint of the form `@<ts> [envelopes] <Action>(<field>: <value>, …)` (the optional `scope` / `entities` / `request_context` envelopes are described below). Values use Cedar surface forms (entity refs `Ns::Type::"id"`, strings, integers, decimals, `true`/`false`, arrays, objects, and the extension constructors `datetime("…")`, `duration("…")`, `ip("…")`, `decimal("…")`). Feed the events to an `Authorizer` in order to replay them. On failure it returns `Error::TraceParse("…")`.
 - `replay_log(policies, log)` — replay a whole `.log` trace through `policies` and return the per-timepoint verdict stream: one `@<ts> (time point <i>): <bool>` line for **every decision point** (`true` for `Allow`, `false` for `Deny`), newline-joined. This is the corpus-comparison format. It **consumes** the `LoweredPolicySet` (it drives a fresh stateful `Authorizer`, so temporal leaves see prior events as history). History-only events (non-decision kinds) contribute **no line**.
 
 ```text
@@ -580,7 +585,7 @@ Each `.log` line is: the `@<timestamp>`, then up to three optional **request-sup
 
 - `scope(principal: …, resource: …)` — the request's principal and resource entities. (A decision-kind event omitting `scope(...)` has no principal/resource and fails closed to `Deny`.)
 - `entities(<uid>: { <attr>: … }, …)` — the entity attribute store: each `uid` (e.g. `Drupe::OAuthUser::"alice"`) maps to its attributes, so a policy can read `principal.<attr>` / `resource.<attr>` or a provider can resolve one. A uid `"id"` containing `"` or `\` is escaped as in Cedar (`"a\"b"`).
-- `request_context(<group>: { … }, …)` — the request-only context the Cedar request is built from (`input`, `system`, …), distinct from the trailing logged group. A field a policy reads via `context.<group>.<name>` must appear here; a field a temporal predicate correlates on must appear in the trailing logged group. A field both need (`input`) is supplied in both.
+- `request_context(<group>: { … }, …)` — the request-only context the Cedar request is built from (`input`, `system`, …), distinct from the trailing logged group. A field a policy reads via `context.<group>.<name>` must appear here; a field a temporal predicate correlates on must appear in the trailing logged group. A field both need (`input`) is supplied in both. A value of an extension type is written as Cedar writes it: `system: { now: datetime("2024-01-01T00:00:00Z") }`, or `duration("1h")`, `ip("10.0.0.1")`, `decimal("1.50")`.
 
 The envelopes appear in that order (`scope`, then `entities`, then `request_context`) before the event group, and any may be omitted. Parsing is **strict**: an unterminated envelope, or a **duplicate key** within any group (a repeated uid in `entities(...)`, a repeated group in `scope`/`request_context`, a repeated field in the logged group or a nested record), is a `TraceParse` error rather than a silent last-wins — so a hand-written trace cannot mis-decide on an accidental duplicate.
 
