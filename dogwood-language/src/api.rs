@@ -1985,10 +1985,10 @@ fn json_to_value(v: &serde_json::Value) -> Value {
 /// - `{"__entity": {"type": T, "id": I}}` → [`Value::Entity`];
 /// - `{"__extn": {"fn": "decimal", "arg": A}}` → [`Value::Decimal`] (its text).
 ///
-/// `ip` / `datetime` / `duration` extension values are NOT yet modeled by
-/// [`Value`] (no variant), so they fall through to `None` and are carried as the
-/// raw `__extn` record for now — a documented gap until a `Value` extension
-/// variant lands. Only a *single-key* object with the exact inner shape is
+/// `ip` / `datetime` / `duration` extension values have no [`Value`] variant, so
+/// they fall through to `None` and are carried as the raw `__extn` record, the
+/// form `Value::extension` builds; `value_to_expr` turns that record back into
+/// the extension value. Only a *single-key* object with the exact inner shape is
 /// treated as an escape, matching Cedar (a genuine record with a member literally
 /// named `__entity`/`__extn` but a different shape stays a record).
 fn cedar_escape_to_value(o: &serde_json::Map<String, serde_json::Value>) -> Option<Value> {
@@ -2008,7 +2008,7 @@ fn cedar_escape_to_value(o: &serde_json::Map<String, serde_json::Value>) -> Opti
         let arg = extn.get("arg").and_then(|v| v.as_str())?;
         return match f {
             "decimal" => Some(Value::Decimal(arg.to_string())),
-            // ip / datetime / duration: no Value variant yet (increment #3).
+            // ip / datetime / duration: carried as the `__extn` record.
             _ => None,
         };
     }
@@ -2025,16 +2025,36 @@ fn value_to_expr(v: &Value) -> RestrictedExpression {
             &crate::interpreter::value::entity_uid_string(ty, id),
         )),
         Value::Array(items) => RestrictedExpression::new_set(items.iter().map(value_to_expr)),
-        Value::Object(map) => {
-            let pairs: Vec<(String, RestrictedExpression)> = map
-                .iter()
-                .map(|(k, v)| (k.clone(), value_to_expr(v)))
-                .collect();
-            RestrictedExpression::new_record(pairs)
-                .unwrap_or_else(|_| RestrictedExpression::new_string(String::new()))
+        Value::Object(_)
+            if let Some((function, arg)) = crate::interpreter::value::extension_escape(v) =>
+        {
+            // Cedar's JSON escape for an extension value: the value itself.
+            match function {
+                "ip" => RestrictedExpression::new_ip(arg),
+                "datetime" => RestrictedExpression::new_datetime(arg),
+                "duration" => RestrictedExpression::new_duration(arg),
+                "decimal" => RestrictedExpression::new_decimal(arg),
+                // Not an extension Cedar has: an ordinary record.
+                _ => record_expr(v),
+            }
         }
+        Value::Object(_) => record_expr(v),
         Value::Null => RestrictedExpression::new_string(String::new()),
     }
+}
+
+/// A record value as a Cedar record expression, each member as
+/// [`value_to_expr`] builds it.
+fn record_expr(v: &Value) -> RestrictedExpression {
+    let Value::Object(map) = v else {
+        return value_to_expr(v);
+    };
+    let pairs: Vec<(String, RestrictedExpression)> = map
+        .iter()
+        .map(|(k, v)| (k.clone(), value_to_expr(v)))
+        .collect();
+    RestrictedExpression::new_record(pairs)
+        .unwrap_or_else(|_| RestrictedExpression::new_string(String::new()))
 }
 
 #[cfg(test)]

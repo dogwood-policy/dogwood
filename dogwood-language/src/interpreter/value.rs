@@ -35,6 +35,32 @@ pub enum Value {
 }
 
 impl Value {
+    /// A value of one of Cedar's extension types, by its constructor and its
+    /// argument: `Value::extension("datetime", "2024-01-01T00:00:00Z")`,
+    /// `Value::extension("duration", "1h")`, `Value::extension("ip", "10.0.0.1")`,
+    /// or `Value::extension("decimal", "1.50")`.
+    ///
+    /// A `decimal` is a [`Value::Decimal`]. A value of the other types is held as
+    /// Cedar's JSON escape for it, `{"__extn": {"fn": …, "arg": …}}`, the form
+    /// `cedar_policy::Context::to_json_value` writes, and the Cedar request is
+    /// built with the extension value itself. Cedar checks the argument when it
+    /// builds the request: a decision whose context holds an argument Cedar does
+    /// not accept fails closed. A trace writes the same value as Cedar does,
+    /// `datetime("2024-01-01T00:00:00Z")`.
+    pub fn extension(constructor: &str, arg: &str) -> Value {
+        if constructor == "decimal" {
+            return Value::Decimal(arg.to_string());
+        }
+        let inner = BTreeMap::from([
+            ("fn".to_string(), Value::String(constructor.to_string())),
+            ("arg".to_string(), Value::String(arg.to_string())),
+        ]);
+        Value::Object(BTreeMap::from([(
+            "__extn".to_string(),
+            Value::Object(inner),
+        )]))
+    }
+
     /// Structural equality, with decimals compared the way Cedar compares them.
     ///
     /// A `decimal` is Cedar's extension type, so two decimals are equal exactly
@@ -61,6 +87,37 @@ impl Value {
             Value::Int(n) => Some(*n),
             _ => None,
         }
+    }
+}
+
+/// The extension function and argument of Cedar's JSON escape for an
+/// extension value, `{"__extn": {"fn": F, "arg": A}}`, when `value` is exactly
+/// that escape: a one-attribute record whose `__extn` record holds a string `fn`
+/// and a string `arg`, and nothing else.
+///
+/// [`Value`] has a variant for `decimal` ([`Value::Decimal`]) but none for Cedar's
+/// `ipaddr`, `datetime`, and `duration`, so a value of those types is carried as
+/// the escape, the form `cedar_policy::Context::to_json_value` produces
+/// ([`Value::extension`]): a trace writes it `datetime("2024-01-01T00:00:00Z")`,
+/// [`Event::from_request`] reads it off a Cedar request, and the Cedar request is
+/// built with the extension value itself. The function names are Cedar's constructors: `ip`, `datetime`,
+/// `duration`, and `decimal`.
+pub(crate) fn extension_escape(value: &Value) -> Option<(&str, &str)> {
+    let Value::Object(outer) = value else {
+        return None;
+    };
+    if outer.len() != 1 {
+        return None;
+    }
+    let Value::Object(inner) = outer.get("__extn")? else {
+        return None;
+    };
+    if inner.len() != 2 {
+        return None;
+    }
+    match (inner.get("fn")?, inner.get("arg")?) {
+        (Value::String(function), Value::String(arg)) => Some((function, arg)),
+        _ => None,
     }
 }
 
