@@ -10,6 +10,19 @@
   display: none !important;
 }
 
+/* Hide article pages from the sidebar and from the previous/next chapter
+   arrows: they are built and reachable via the Articles links on the
+   introduction page, not part of the guide's reading order. */
+.sidebar ol li.chapter-item:has(a[href*="articles/"]) {
+  display: none !important;
+}
+.nav-chapters[href*="articles/"],
+.mobile-nav-chapters[href*="articles/"],
+body:has(#mdbook-sidebar a.active[href*="articles/"]) .nav-chapters,
+body:has(#mdbook-sidebar a.active[href*="articles/"]) .mobile-nav-chapters {
+  display: none !important;
+}
+
 /* Table row spacing */
 table td, table th {
   padding: 0.75em 1em;
