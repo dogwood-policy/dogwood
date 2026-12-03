@@ -35,7 +35,7 @@ verify = true
 name = "dogwood_language"
 
 [dependencies]
-dogwood-syntax = { path = "../dogwood-syntax", version = "1.2.0" }
+dogwood-syntax = { path = "../dogwood-syntax", version = "1.2.1" }
 pest = "2"
 pest_derive = "2"
 thiserror = "1"

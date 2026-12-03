@@ -2948,7 +2948,7 @@ fn value_to_expr(v: &Value) -> RestrictedExpression {
         {
             // Cedar's JSON escape for an extension value: the value itself.
             match function {
-                "ip" | "ipaddr" => RestrictedExpression::new_ip(arg),
+                "ip" => RestrictedExpression::new_ip(arg),
                 "datetime" => RestrictedExpression::new_datetime(arg),
                 "duration" => RestrictedExpression::new_duration(arg),
                 "decimal" => RestrictedExpression::new_decimal(arg),
