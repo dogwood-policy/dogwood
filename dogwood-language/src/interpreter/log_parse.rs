@@ -363,9 +363,7 @@ fn parse_value_depth(s: &str, depth: usize) -> Result<Value, String> {
             .and_then(|rest| rest.strip_prefix('('))
             .and_then(|rest| rest.strip_suffix(')'))
             .map(str::trim)
-            && arg.len() >= 2
-            && arg.starts_with('"')
-            && arg.ends_with('"')
+            && is_one_string_literal(arg)
         {
             return Ok(Value::extension(function, &unquote(arg)));
         }
@@ -384,6 +382,26 @@ fn parse_value_depth(s: &str, depth: usize) -> Result<Value, String> {
     }
     // Fallthrough: bare token as string.
     Ok(Value::String(s.to_string()))
+}
+
+/// Whether `s` is exactly one double-quoted string literal: it opens with `"`,
+/// and its first unescaped closing `"` is its last character. A constructor's
+/// text with anything after that literal (`"a", "b"`, `"a") < datetime("b"`) is
+/// not a constructor call, and is read as before.
+fn is_one_string_literal(s: &str) -> bool {
+    let Some(rest) = s.strip_prefix('"') else {
+        return false;
+    };
+    let mut escaped = false;
+    for (i, c) in rest.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '"' => return i + c.len_utf8() == rest.len(),
+            _ => {}
+        }
+    }
+    false
 }
 
 fn unquote(s: &str) -> String {
@@ -731,6 +749,74 @@ mod tests {
         assert_eq!(
             parse_value("datetime").unwrap(),
             Value::String("datetime".to_string())
+        );
+    }
+
+    /// A constructor's argument must be exactly one string literal. Text that
+    /// only starts and ends like one (two arguments, a comparison) is not a
+    /// constructor call, and is read as the bare token it was before.
+    #[test]
+    fn a_constructor_takes_exactly_one_string_literal() {
+        for text in [
+            r#"datetime("2024-01-01", "x")"#,
+            r#"datetime("a") < datetime("b")"#,
+            r#"datetime("a")("b")"#,
+            r#"duration("1h" + "2h")"#,
+        ] {
+            assert_eq!(
+                parse_value(text).unwrap(),
+                Value::String(text.to_string()),
+                "{text}"
+            );
+        }
+        // An escaped quote inside the one literal is part of it.
+        assert_eq!(
+            parse_value(r#"ip("a\"b")"#).unwrap(),
+            Value::extension("ip", "a\"b")
+        );
+        assert!(is_one_string_literal(r#""x""#));
+        assert!(!is_one_string_literal(r#""x"#));
+        assert!(!is_one_string_literal(r#""x" "y""#));
+    }
+
+    /// The edges of a constructor call in a trace. Whitespace inside the
+    /// parentheses is allowed; an empty literal is an extension value whose
+    /// argument Cedar then checks; an unterminated literal, a missing `)`, a
+    /// space before `(`, and a capitalized name are not calls and stay the bare
+    /// token. A constructor nested in an array or a record is one too.
+    #[test]
+    fn a_constructor_call_and_the_text_that_is_not_one() {
+        for (text, value) in [
+            (r#"datetime( "x" )"#, Value::extension("datetime", "x")),
+            (r#"datetime("")"#, Value::extension("datetime", "")),
+        ] {
+            assert_eq!(parse_value(text).unwrap(), value, "{text}");
+        }
+        for text in [
+            r#"datetime("x\")"#,
+            r#"datetime("x""#,
+            r#"datetime ("x")"#,
+            r#"Datetime("x")"#,
+        ] {
+            assert_eq!(
+                parse_value(text).unwrap(),
+                Value::String(text.to_string()),
+                "{text}"
+            );
+        }
+        assert_eq!(
+            parse_value(r#"[datetime("a"), ip("b")]"#).unwrap(),
+            Value::Array(vec![
+                Value::extension("datetime", "a"),
+                Value::extension("ip", "b"),
+            ])
+        );
+        assert_eq!(
+            parse_value(r#"{ t: duration("1h") }"#).unwrap(),
+            Value::Object(BTreeMap::from([(
+                "t".to_string(),
+                Value::extension("duration", "1h")
+            )]))
         );
     }
 

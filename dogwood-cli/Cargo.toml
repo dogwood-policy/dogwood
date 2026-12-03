@@ -21,11 +21,11 @@ path = "src/main.rs"
 # The Dogwood frontend, as an intra-workspace path dependency. The public tree
 # publishes the CLI to crates.io, which requires a version on every dependency,
 # so each sibling dependency also names that sibling's current version.
-dogwood-language = { path = "../dogwood-language", version = "1.2.0" }
-dogwood-ops = { path = "../dogwood-ops", version = "1.2.0" }
+dogwood-language = { path = "../dogwood-language", version = "1.2.1" }
+dogwood-ops = { path = "../dogwood-ops", version = "1.2.1" }
 # The authored-source formatter is deliberately separate from the semantic
 # frontend: it preserves macros, comments, strings, and original token spelling.
-dogwood-formatter = { path = "../dogwood-formatter", version = "1.2.0" }
+dogwood-formatter = { path = "../dogwood-formatter", version = "1.2.1" }
 clap = { version = "4", features = ["derive"] }
 serde = "1"
 serde_json = "1"
