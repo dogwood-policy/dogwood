@@ -121,9 +121,12 @@ for dir in "$EXAMPLES_DIR"/*/; do
 done
 
 # --- Update SUMMARY.md with example entries ---
-# Replace everything from "# Examples" onward with the index + individual pages.
+# Replace the "# Examples" section with the index + individual pages.
 # Individual pages must be in SUMMARY.md for mdBook to build them, but we hide
-# them from the sidebar via CSS.
+# them from the sidebar via CSS. Entries after the examples (such as the
+# articles) follow the AFTER_EXAMPLES marker line and are kept as they are.
+AFTER_EXAMPLES='<!-- after-examples: kept by generate-examples.sh -->'
+after=$(sed -n "\|^${AFTER_EXAMPLES}\$|,\$p" "$SUMMARY")
 tmp=$(mktemp)
 sed '/^# Examples/,$d' "$SUMMARY" > "$tmp"
 mv "$tmp" "$SUMMARY"
@@ -133,6 +136,9 @@ mv "$tmp" "$SUMMARY"
   echo ""
   echo "- [Examples Index](./examples/index.md)"
   echo "$SUMMARY_ENTRIES"
+  if [ -n "$after" ]; then
+    echo "$after"
+  fi
 } >> "$SUMMARY"
 
 echo "Generated $(ls "$OUTPUT_DIR"/*.md | wc -l | tr -d ' ') example pages."
