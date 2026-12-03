@@ -66,6 +66,12 @@ schema generation.
   the grammars in BNF, the abstract syntax, and the lowering / validation /
   authorization rules, each cross-referenced to its source of record.
 
+## Articles
+
+- **[What Dogwood's formal semantics proves about your policies](articles/formal-semantics.md)**
+  — why every engine must decide as one definition does, and the theorems the
+  Lean semantics in `dogwood-lean/` proves for every policy.
+
 ## Runnable examples
 
 Every policy-level example in this guide is a complete, runnable **bundle**

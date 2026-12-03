@@ -2,6 +2,21 @@
 
 All notable changes to the Dogwood workspace are documented here.
 
+## Unreleased
+
+### Fixed
+
+- **values**: a record whose escape names the type `ipaddr`,
+  `{__extn: {fn: "ipaddr", arg: "…"}}`, is an ordinary record; it was read as
+  an IP address. Cedar names the constructor `ip`, and its JSON has no `ipaddr`
+  function
+- **traces**: `datetime("…")`, `duration("…")`, `ip("…")`, and `decimal("…")`
+  in a trace are extension values only when the argument is exactly one string
+  literal. Text that only starts and ends with a quote, such as
+  `datetime("2024-01-01", "x")` or `datetime("x\")`, is the string it is
+  written as; it was an extension value with a malformed argument, which made
+  the request nonconforming
+
 ## 1.2.0 (2026-11-18)
 
 ### Added
