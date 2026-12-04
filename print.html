@@ -29,7 +29,7 @@
         <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
 
         <!-- Custom theme stylesheets -->
-        <link rel="stylesheet" href="dogwood-docs/mdbook-src/custom-f9a0422d.css">
+        <link rel="stylesheet" href="dogwood-docs/mdbook-src/custom-b9e17a16.css">
 
 
         <!-- Provide site root and default themes to javascript -->
@@ -37,10 +37,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-1d69fe72.js";
+            window.path_to_searchindex_js = "searchindex-67083fd5.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-9744742b.js"></script>
+        <script src="toc-3251f1d2.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -244,7 +244,7 @@ authorization rules, each cross-referenced to its source of record.</li>
 </ul>
 <h2 id="articles"><a class="header" href="#articles">Articles</a></h2>
 <ul>
-<li><strong><a href="articles/formal-semantics.html">What Dogwood’s formal semantics proves about your policies</a></strong>
+<li><strong><a href="#what-dogwood-12s-formal-semantics-proves-about-your-policies">What Dogwood’s formal semantics proves about your policies</a></strong>
 — why every engine must decide as one definition does, and the theorems the
 Lean semantics in <code>dogwood-lean/</code> proves for every policy.</li>
 </ul>
@@ -21866,6 +21866,25 @@ when temporal {
 @30 (time point 3): DENY
 @3700 (time point 4): DENY
 </code></pre>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="what-dogwood-12s-formal-semantics-proves-about-your-policies"><a class="header" href="#what-dogwood-12s-formal-semantics-proves-about-your-policies">What Dogwood 1.2’s formal semantics proves about your policies</a></h1>
+<blockquote>
+<p>A policy should mean the same thing wherever it runs: the same request, the same history, the same answer.</p>
+<p>With three engines and a growing language, that is harder to guarantee than it sounds.</p>
+</blockquote>
+<p><a href="https://aws.amazon.com/blogs/opensource/introducing-dogwood-runtime-verification-for-ai-agents/">Dogwood</a> is an open source governance language for LLM agents and their tools. A Dogwood policy decides whether an agent may perform an action based on what happened before, for example “every user may call <code>Read</code>, but no more than three times an hour each.” Three different engines evaluate Dogwood policies today: the reference engine in the <a href="https://github.com/dogwood-policy/dogwood">Dogwood repository</a>, the <a href="https://github.com/dogwood-policy/dogwood-local-engine">Dogwood local engine</a>, and the engine behind <a href="https://aws.amazon.com/blogs/machine-learning/control-agent-behaviors-and-cost-beyond-a-single-action-new-capabilities-in-amazon-bedrock-agentcore/">Amazon Bedrock AgentCore temporal policies</a>. The different engines are written in different programming languages and optimized for different workloads, but they must agree on every decision. If they disagree, the same policy may allow an agent’s action in one deployment and deny it in another.</p>
+<p>When you write a policy, you should not have to know which engine will run it. That only works if Dogwood has one definition that leaves no room for ambiguity, and every engine follows it. We designed Dogwood with that goal from the beginning, on logics that have been studied for decades. But each new version makes the language more expressive, so that you can write policies for more use cases, and each new construct adds edge cases. Keeping every engine consistent by hand only gets harder.</p>
+<p>With Dogwood 1.2 we released a formal semantics of Dogwood, a mathematical definition of what every Dogwood construct means. We wrote it in <a href="https://lean-lang.org">Lean</a>, a language for writing programs and mathematically proving properties about them. Lean checks every step of every proof. The semantics also includes an evaluator, a program that computes Dogwood’s decisions, and a proof shows that its decisions are the semantics’ for every policy that Dogwood’s checker (<code>dogwood validate</code>) accepts.</p>
+<h2 id="what-the-semantics-settles-and-proves"><a class="header" href="#what-the-semantics-settles-and-proves">What the semantics settles and proves</a></h2>
+<p>The semantics gives a meaning to every policy, including policies that Dogwood’s checker rejects. Writing it forced decisions on cases that the engines had handled without a stated rule. Take the policy from the start of this post, which lets each user call <code>Read</code> three times an hour, and a user, Alice, who has not called it yet this hour. In Dogwood 1.1, an event with no user attached could still name Alice as its caller, and the reference engine counted it against her limit. Three such events were enough to deny her first real call. Someone else had spent Alice’s quota. The Lean semantics surfaced this case, and Dogwood 1.2 refuses an event that names a caller it did not come from.</p>
+<p>The Lean semantics also lets us prove properties for every policy and every input, where tests can only sample them. For example, we prove the following theorems for Dogwood:</p>
+<ul>
+<li><strong>Bad data can’t let an action through.</strong> A policy that passes Dogwood’s checker never allows an action because a value it reads from past events is missing or has the wrong type.</li>
+<li><strong>One user’s history never counts against another.</strong> By default, a policy that looks at past calls sees only the calls of the user making the request, and never events that falsely claim to come from that user.</li>
+<li><strong>The past is settled.</strong> A decision never changes because of something that happens later.</li>
+<li><strong>Old events are safe to forget.</strong> An engine can forget events that are too old for any policy to look at without changing any decision, as long as timestamps never go backwards and the policies stay the same.</li>
+</ul>
+<p>We check an engine against the semantics by running it and the evaluator on the same tests and comparing decisions at every event. The semantics, its proofs and the tests are in <code>dogwood-lean/</code> in the <a href="https://github.com/dogwood-policy/dogwood">Dogwood repository</a>, for you to read, run and extend. Our next step is an engine that is proved, not only tested, to decide as the semantics does.</p>
 
                     </main>
 
