@@ -110,4 +110,6 @@
 
 <!-- after-examples: kept by generate-examples.sh -->
 
-[What Dogwood's formal semantics proves about your policies](./articles/formal-semantics.md)
+# Blog Posts
+
+- [What Dogwood's formal semantics proves about your policies](./articles/formal-semantics.md)
