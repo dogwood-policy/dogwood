@@ -108,4 +108,8 @@
   - [write_after_read](./examples/write_after_read.md)
   - [write_after_read_formerly](./examples/write_after_read_formerly.md)
 
-[What Dogwood's formal semantics proves about your policies](./articles/formal-semantics.md)
+<!-- after-examples: kept by generate-examples.sh -->
+
+# Blog Posts
+
+- [What Dogwood's formal semantics proves about your policies](./articles/formal-semantics.md)
