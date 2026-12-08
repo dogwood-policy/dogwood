@@ -37,10 +37,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-67083fd5.js";
+            window.path_to_searchindex_js = "searchindex-e7cd2770.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-3251f1d2.js"></script>
+        <script src="toc-4898fe3c.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -6923,6 +6923,7 @@ read each <code>Response</code>, or replace the policy or temporal engine with y
 <tr><td><a href="#sell_or_approve_action_in">sell_or_approve_action_in</a></td><td><code>action in [ ... ]</code>: list-membership matching on the action. This rule permits</td></tr>
 <tr><td><a href="#sell_shares_eq_scope">sell_shares_eq_scope</a></td><td>An <code>==</code> scope constraint pinning the action to a specific entity reference: this</td></tr>
 <tr><td><a href="#sell_shares_temporal_subexpr">sell_shares_temporal_subexpr</a></td><td>A <code>temporal { ... }</code> marker used as a <strong>sub-expression</strong> inside a larger Cedar</td></tr>
+<tr><td><a href="#sell_small_non_amzn">sell_small_non_amzn</a></td><td>A core (single-request) rule mixing <code>when</code> and <code>unless</code>: permit selling under</td></tr>
 <tr><td><a href="#sell_small_only">sell_small_only</a></td><td>The canonical five-part rule shape: annotation + effect + parenthesized scope</td></tr>
 <tr><td><a href="#sell_small_proceeds_decimal_method">sell_small_proceeds_decimal_method</a></td><td>Decimal <code>.lessThan(...)</code> method call — how decimals are ordered. Cedar decimals</td></tr>
 <tr><td><a href="#sell_threshold_by_stock">sell_threshold_by_stock</a></td><td>An <code>if / then / else</code> used as the whole body of a <code>when</code> clause reads like a</td></tr>
@@ -18576,28 +18577,31 @@ when { context.input.shares &gt; 5 &amp;&amp; temporal { formerly within 1h Drup
 @100 (time point 1): DENY
 </code></pre>
 <div style="break-before: page; page-break-before: always;"></div>
-<h1 id="sell_small_only"><a class="header" href="#sell_small_only">sell_small_only</a></h1>
-<p>The canonical five-part rule shape: annotation + effect + parenthesized scope
-triple + a single <code>when</code> clause + terminating semicolon. It permits
-<code>SellShares</code> only for small orders — 50 shares or fewer
-(<code>context.input.shares &lt;= 50</code>).</p>
-<p>The trace exercises both outcomes:</p>
-<ul>
-<li><code>@0</code> — alice sells exactly 50 shares → <strong>allow</strong> (<code>50 &lt;= 50</code> holds).</li>
-<li><code>@100</code> — bob sells 500 shares → <strong>deny</strong> (threshold exceeded).</li>
-<li><code>@200</code> — carol sells 10 shares → <strong>allow</strong>.</li>
-</ul>
-<p>Referenced by <code>guide/02-policy-language.md</code> — The Policy Language.</p>
+<h1 id="sell_small_non_amzn"><a class="header" href="#sell_small_non_amzn">sell_small_non_amzn</a></h1>
+<p>A core (single-request) rule mixing <code>when</code> and <code>unless</code>: permit selling under
+100 shares (<code>context.input.shares &lt; 100</code>) of any stock except AMZN
+(<code>unless { context.input.stock == "AMZN" }</code>).</p>
+<p>Referenced by <code>.claude/skills/autoformalize-policies/SKILL.md</code> — Step 2a.</p>
+<p><code>trace.log</code> replays one request per branch (<code>expected.out</code>):</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>@</th><th>Sale</th><th>Verdict</th><th>Why</th></tr>
+</thead>
+<tbody>
+<tr><td>0</td><td>50 MSFT</td><td>ALLOW</td><td><code>when</code> holds, <code>unless</code> does not</td></tr>
+<tr><td>100</td><td>50 AMZN</td><td>DENY</td><td><code>unless</code> blocks it</td></tr>
+<tr><td>200</td><td>500 MSFT</td><td>DENY</td><td><code>when</code> fails</td></tr>
+<tr><td>300</td><td>100 MSFT</td><td>DENY</td><td><code>&lt;</code> is strict: 100 is not small</td></tr>
+</tbody>
+</table>
+</div>
 <h2 id="policy-73"><a class="header" href="#policy-73">Policy</a></h2>
-<pre><code class="language-text">// The canonical five-part rule shape: annotation + effect + scope + one
-// when clause. Permits selling only small orders (50 shares or fewer).
-@id("sell_small_only")
-permit (
-    principal,
-    action == Drupe::Action::"SellShares",
-    resource
-)
-when { context.input.shares &lt;= 50 };
+<pre><code class="language-text">// Permit small share sales, but never for AMZN.
+@id("sell_small_non_amzn")
+permit ( principal, action == Drupe::Action::"SellShares", resource )
+when   { context.input.shares &lt; 100 }
+unless { context.input.stock == "AMZN" };
 </code></pre>
 <h2 id="schema-73"><a class="header" href="#schema-73">Schema</a></h2>
 <pre><code class="language-text">namespace Drupe {
@@ -18737,11 +18741,184 @@ when { context.input.shares &lt;= 50 };
 }
 </code></pre>
 <h2 id="trace-45"><a class="header" href="#trace-45">Trace</a></h2>
+<pre><code class="language-text">@0 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { shares: 50, stock: "MSFT" }, system: { now: datetime("1970-01-01T00:00:00Z") }) Drupe::Action::"SellShares"::request(input: { shares: 50, stock: "MSFT" }, callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", requestId: "u1")
+@100 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { shares: 50, stock: "AMZN" }, system: { now: datetime("1970-01-01T00:01:40Z") }) Drupe::Action::"SellShares"::request(input: { shares: 50, stock: "AMZN" }, callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", requestId: "u2")
+@200 scope(principal: Drupe::OAuthUser::"bob", resource: Drupe::Gateway::"gw1") request_context(input: { shares: 500, stock: "MSFT" }, system: { now: datetime("1970-01-01T00:03:20Z") }) Drupe::Action::"SellShares"::request(input: { shares: 500, stock: "MSFT" }, callerPrincipal: Drupe::OAuthUser::"bob", callerResource: Drupe::Gateway::"gw1", requestId: "u3")
+@300 scope(principal: Drupe::OAuthUser::"bob", resource: Drupe::Gateway::"gw1") request_context(input: { shares: 100, stock: "MSFT" }, system: { now: datetime("1970-01-01T00:05:00Z") }) Drupe::Action::"SellShares"::request(input: { shares: 100, stock: "MSFT" }, callerPrincipal: Drupe::OAuthUser::"bob", callerResource: Drupe::Gateway::"gw1", requestId: "u4")
+</code></pre>
+<h2 id="expected-output-45"><a class="header" href="#expected-output-45">Expected Output</a></h2>
+<pre><code class="language-text">@0 (time point 0): ALLOW  [rules: 0]
+@100 (time point 1): DENY
+@200 (time point 2): DENY
+@300 (time point 3): DENY
+</code></pre>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="sell_small_only"><a class="header" href="#sell_small_only">sell_small_only</a></h1>
+<p>The canonical five-part rule shape: annotation + effect + parenthesized scope
+triple + a single <code>when</code> clause + terminating semicolon. It permits
+<code>SellShares</code> only for small orders — 50 shares or fewer
+(<code>context.input.shares &lt;= 50</code>).</p>
+<p>The trace exercises both outcomes:</p>
+<ul>
+<li><code>@0</code> — alice sells exactly 50 shares → <strong>allow</strong> (<code>50 &lt;= 50</code> holds).</li>
+<li><code>@100</code> — bob sells 500 shares → <strong>deny</strong> (threshold exceeded).</li>
+<li><code>@200</code> — carol sells 10 shares → <strong>allow</strong>.</li>
+</ul>
+<p>Referenced by <code>guide/02-policy-language.md</code> — The Policy Language.</p>
+<h2 id="policy-74"><a class="header" href="#policy-74">Policy</a></h2>
+<pre><code class="language-text">// The canonical five-part rule shape: annotation + effect + scope + one
+// when clause. Permits selling only small orders (50 shares or fewer).
+@id("sell_small_only")
+permit (
+    principal,
+    action == Drupe::Action::"SellShares",
+    resource
+)
+when { context.input.shares &lt;= 50 };
+</code></pre>
+<h2 id="schema-74"><a class="header" href="#schema-74">Schema</a></h2>
+<pre><code class="language-text">namespace Drupe {
+  type ApproveSaleInput = {
+    shares: Long,
+    stock: String
+  };
+
+  type ApproveSaleOutput = {
+    approved: Bool
+  };
+
+  type ContentFilterFinding = {
+    severityScore: decimal
+  };
+
+  type GetStockInfoInput = {
+    stock: String
+  };
+
+  type GetStockInfoOutput = {
+    info: String
+  };
+
+  type PromptAttackFinding = {
+    severityScore: decimal
+  };
+
+  type SellSharesInput = {
+    shares: Long,
+    stock: String
+  };
+
+  type SellSharesOutput = {
+    proceeds: decimal
+  };
+
+  type SensitiveInfoFinding = {
+    confidenceScore: decimal
+  };
+
+  type SystemContext = {
+    now: datetime
+  };
+
+  entity Gateway;
+
+  entity IamEntity = {
+    id: String
+  };
+
+  entity OAuthUser = {
+    id: String
+  } tags String;
+
+  entity UnauthenticatedUser;
+
+  action "ApproveSale" in [Action::"CallTool"] appliesTo {
+    principal: [IamEntity, OAuthUser, UnauthenticatedUser],
+    resource: [Gateway],
+    context: {
+      input: ApproveSaleInput,
+      output?: ApproveSaleOutput,
+      system: SystemContext
+    }
+  };
+
+  action "CallTool" in [Action::"Mcp"] appliesTo {
+    principal: [OAuthUser, IamEntity, UnauthenticatedUser],
+    resource: [Gateway],
+    context: {
+      system: SystemContext
+    }
+  };
+
+  action "GetStockInfo" in [Action::"CallTool"] appliesTo {
+    principal: [IamEntity, OAuthUser, UnauthenticatedUser],
+    resource: [Gateway],
+    context: {
+      input: GetStockInfoInput,
+      output?: GetStockInfoOutput,
+      system: SystemContext
+    }
+  };
+
+  action "Http" appliesTo {
+    principal: [OAuthUser, IamEntity, UnauthenticatedUser],
+    resource: [Gateway],
+    context: {
+      system: SystemContext
+    }
+  };
+
+  action "InvokeAgent" in [Action::"Http"] appliesTo {
+    principal: [OAuthUser, IamEntity, UnauthenticatedUser],
+    resource: [Gateway],
+    context: {
+      input?: {      },
+      system: SystemContext
+    }
+  };
+
+  action "InvokeLLM" in [Action::"Http"] appliesTo {
+    principal: [OAuthUser, IamEntity, UnauthenticatedUser],
+    resource: [Gateway],
+    context: {
+      input?: {      },
+      system: SystemContext
+    }
+  };
+
+  action "Mcp" appliesTo {
+    principal: [OAuthUser, IamEntity, UnauthenticatedUser],
+    resource: [Gateway],
+    context: {
+      system: SystemContext
+    }
+  };
+
+  action "SellShares" in [Action::"CallTool"] appliesTo {
+    principal: [IamEntity, OAuthUser, UnauthenticatedUser],
+    resource: [Gateway],
+    context: {
+      input: SellSharesInput,
+      output?: SellSharesOutput,
+      system: SystemContext
+    }
+  };
+
+  action "UnknownTool" in [Action::"CallTool"] appliesTo {
+    principal: [OAuthUser, IamEntity, UnauthenticatedUser],
+    resource: [Gateway],
+    context: {
+      system: SystemContext
+    }
+  };
+}
+</code></pre>
+<h2 id="trace-46"><a class="header" href="#trace-46">Trace</a></h2>
 <pre><code class="language-text">@0 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { shares: 50, stock: "AMZN" }, system: { now: datetime("1970-01-01T00:00:00Z") }) Drupe::Action::"SellShares"::request(input: { shares: 50, stock: "AMZN" }, callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", requestId: "u1")
 @100 scope(principal: Drupe::OAuthUser::"bob", resource: Drupe::Gateway::"gw1") request_context(input: { shares: 500, stock: "MSFT" }, system: { now: datetime("1970-01-01T00:01:40Z") }) Drupe::Action::"SellShares"::request(input: { shares: 500, stock: "MSFT" }, callerPrincipal: Drupe::OAuthUser::"bob", callerResource: Drupe::Gateway::"gw1", requestId: "u2")
 @200 scope(principal: Drupe::OAuthUser::"carol", resource: Drupe::Gateway::"gw1") request_context(input: { shares: 10, stock: "AMZN" }, system: { now: datetime("1970-01-01T00:03:20Z") }) Drupe::Action::"SellShares"::request(input: { shares: 10, stock: "AMZN" }, callerPrincipal: Drupe::OAuthUser::"carol", callerResource: Drupe::Gateway::"gw1", requestId: "u3")
 </code></pre>
-<h2 id="expected-output-45"><a class="header" href="#expected-output-45">Expected Output</a></h2>
+<h2 id="expected-output-46"><a class="header" href="#expected-output-46">Expected Output</a></h2>
 <pre><code class="language-text">@0 (time point 0): ALLOW  [rules: 0]
 @100 (time point 1): DENY
 @200 (time point 2): ALLOW  [rules: 0]
@@ -18759,14 +18936,14 @@ attribute, the condition guards it with <code>context has output</code> before p
 <p>Adapted to <code>SellSharesOutput.proceeds</code> (a <code>decimal</code>) because the Drupe
 schema has no <code>severityScore</code> action field to compare against.</p>
 <p>Referenced by <code>guide/02-policy-language.md</code> — The Policy Language.</p>
-<h2 id="policy-74"><a class="header" href="#policy-74">Policy</a></h2>
+<h2 id="policy-75"><a class="header" href="#policy-75">Policy</a></h2>
 <pre><code class="language-text">// Decimals are ordered with the decimal comparison methods, not &lt; / &lt;=
 // (which do not type-check on decimals). Guard the optional output first.
 @id("sell_small_proceeds")
 permit ( principal, action == Drupe::Action::"SellShares", resource )
 when { context has output &amp;&amp; context.output.proceeds.lessThan(decimal("0.5")) };
 </code></pre>
-<h2 id="schema-74"><a class="header" href="#schema-74">Schema</a></h2>
+<h2 id="schema-75"><a class="header" href="#schema-75">Schema</a></h2>
 <pre><code class="language-text">namespace Drupe {
   type ApproveSaleInput = {
     shares: Long,
@@ -18917,7 +19094,7 @@ must produce the same type (here, <code>Bool</code>).</p>
 <li><code>@300</code> — bob sells 5000 MSFT → the <code>else</code> branch (<code>5000 &lt;= 1000</code>) → <strong>deny</strong>.</li>
 </ul>
 <p>Referenced by <code>guide/02-policy-language.md</code> — The Policy Language.</p>
-<h2 id="policy-75"><a class="header" href="#policy-75">Policy</a></h2>
+<h2 id="policy-76"><a class="header" href="#policy-76">Policy</a></h2>
 <pre><code class="language-text">// if/then/else at the top of a when reads like a conditional rule: a stricter
 // share cap for AMZN than for everything else.
 @id("sell_threshold_by_stock")
@@ -18928,7 +19105,7 @@ when {
     else context.input.shares &lt;= 1000
 };
 </code></pre>
-<h2 id="schema-75"><a class="header" href="#schema-75">Schema</a></h2>
+<h2 id="schema-76"><a class="header" href="#schema-76">Schema</a></h2>
 <pre><code class="language-text">namespace Drupe {
   type ApproveSaleInput = {
     shares: Long,
@@ -19065,13 +19242,13 @@ when {
   };
 }
 </code></pre>
-<h2 id="trace-46"><a class="header" href="#trace-46">Trace</a></h2>
+<h2 id="trace-47"><a class="header" href="#trace-47">Trace</a></h2>
 <pre><code class="language-text">@0 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { shares: 5, stock: "AMZN" }, system: { now: datetime("1970-01-01T00:00:00Z") }) Drupe::Action::"SellShares"::request(input: { shares: 5, stock: "AMZN" }, callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", requestId: "u1")
 @100 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { shares: 50, stock: "AMZN" }, system: { now: datetime("1970-01-01T00:01:40Z") }) Drupe::Action::"SellShares"::request(input: { shares: 50, stock: "AMZN" }, callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", requestId: "u2")
 @200 scope(principal: Drupe::OAuthUser::"bob", resource: Drupe::Gateway::"gw1") request_context(input: { shares: 500, stock: "MSFT" }, system: { now: datetime("1970-01-01T00:03:20Z") }) Drupe::Action::"SellShares"::request(input: { shares: 500, stock: "MSFT" }, callerPrincipal: Drupe::OAuthUser::"bob", callerResource: Drupe::Gateway::"gw1", requestId: "u3")
 @300 scope(principal: Drupe::OAuthUser::"bob", resource: Drupe::Gateway::"gw1") request_context(input: { shares: 5000, stock: "MSFT" }, system: { now: datetime("1970-01-01T00:05:00Z") }) Drupe::Action::"SellShares"::request(input: { shares: 5000, stock: "MSFT" }, callerPrincipal: Drupe::OAuthUser::"bob", callerResource: Drupe::Gateway::"gw1", requestId: "u4")
 </code></pre>
-<h2 id="expected-output-46"><a class="header" href="#expected-output-46">Expected Output</a></h2>
+<h2 id="expected-output-47"><a class="header" href="#expected-output-47">Expected Output</a></h2>
 <pre><code class="language-text">@0 (time point 0): ALLOW  [rules: 0]
 @100 (time point 1): DENY
 @200 (time point 2): ALLOW  [rules: 0]
@@ -19085,14 +19262,14 @@ hold. Here <code>SellShares</code> is permitted only when the order is small
 <code>when { context.input.shares &lt; 100 &amp;&amp; context.input.stock == "AMZN" }</code>, but
 split for readability.</p>
 <p>Referenced by <code>guide/02-policy-language.md</code> — The Policy Language.</p>
-<h2 id="policy-76"><a class="header" href="#policy-76">Policy</a></h2>
+<h2 id="policy-77"><a class="header" href="#policy-77">Policy</a></h2>
 <pre><code class="language-text">// Two `when` clauses are conjoined: both must hold (small AND AMZN).
 @id("sell_small_amzn")
 permit( principal, action == Drupe::Action::"SellShares", resource )
 when { context.input.shares &lt; 100 }
 when { context.input.stock == "AMZN" };
 </code></pre>
-<h2 id="schema-76"><a class="header" href="#schema-76">Schema</a></h2>
+<h2 id="schema-77"><a class="header" href="#schema-77">Schema</a></h2>
 <pre><code class="language-text">namespace Drupe {
   type ApproveSaleInput = {
     shares: Long,
@@ -19235,7 +19412,7 @@ when { context.input.stock == "AMZN" };
 enormous (more than 10,000 shares). An <code>unless</code> clause blocks the rule when its
 body holds, so it is exactly sugar for <code>when { !B }</code>.</p>
 <p>Referenced by <code>guide/02-policy-language.md</code> — The Policy Language.</p>
-<h2 id="policy-77"><a class="header" href="#policy-77">Policy</a></h2>
+<h2 id="policy-78"><a class="header" href="#policy-78">Policy</a></h2>
 <pre><code class="language-text">// An `unless` clause blocks the rule when its body holds: permit selling
 // unless the order is enormous.
 @id("sell_unless_huge")
@@ -19244,7 +19421,7 @@ unless {
     context.input.shares &gt; 10000
 };
 </code></pre>
-<h2 id="schema-77"><a class="header" href="#schema-77">Schema</a></h2>
+<h2 id="schema-78"><a class="header" href="#schema-78">Schema</a></h2>
 <pre><code class="language-text">namespace Drupe {
   type ApproveSaleInput = {
     shares: Long,
@@ -19387,7 +19564,7 @@ unless {
 the rule to fire. Here the rule permits <code>SellShares</code> only when the order is a
 strict share threshold under 100 (<code>context.input.shares &lt; 100</code>).</p>
 <p>Referenced by <code>guide/02-policy-language.md</code> — The Policy Language.</p>
-<h2 id="policy-78"><a class="header" href="#policy-78">Policy</a></h2>
+<h2 id="policy-79"><a class="header" href="#policy-79">Policy</a></h2>
 <pre><code class="language-text">// A `when` clause must hold for the rule to fire: only sells under 100 shares.
 @id("sell_under_100")
 permit ( principal, action == Drupe::Action::"SellShares", resource )
@@ -19395,7 +19572,7 @@ when {
     context.input.shares &lt; 100
 };
 </code></pre>
-<h2 id="schema-78"><a class="header" href="#schema-78">Schema</a></h2>
+<h2 id="schema-79"><a class="header" href="#schema-79">Schema</a></h2>
 <pre><code class="language-text">namespace Drupe {
   type ApproveSaleInput = {
     shares: Long,
@@ -19539,14 +19716,14 @@ are conjoined, this permit fires only when <strong>both</strong> hold: the sale 
 (<code>context.input.shares &lt;= 1000</code>) <strong>and</strong> the stock is not blocked
 (<code>unless { context.input.stock == "BLOCKED" }</code>).</p>
 <p>Referenced by <code>guide/02-policy-language.md</code> — The Policy Language.</p>
-<h2 id="policy-79"><a class="header" href="#policy-79">Policy</a></h2>
+<h2 id="policy-80"><a class="header" href="#policy-80">Policy</a></h2>
 <pre><code class="language-text">// Freely mix when and unless on one rule.
 @id("sell_capped_not_blocked")
 permit ( principal, action == Drupe::Action::"SellShares", resource )
 when   { context.input.shares &lt;= 1000 }
 unless { context.input.stock == "BLOCKED" };
 </code></pre>
-<h2 id="schema-79"><a class="header" href="#schema-79">Schema</a></h2>
+<h2 id="schema-80"><a class="header" href="#schema-80">Schema</a></h2>
 <pre><code class="language-text">namespace Drupe {
   type ApproveSaleInput = {
     shares: Long,
@@ -19691,7 +19868,7 @@ so <code>if context has output then context.output.proceeds == decimal("0.0") el
 reads <code>proceeds</code> only when the output is present and falls back to <code>false</code> when it
 is absent — avoiding an error on the missing optional field.</p>
 <p>Referenced by <code>guide/02-policy-language.md</code> — The Policy Language.</p>
-<h2 id="policy-80"><a class="header" href="#policy-80">Policy</a></h2>
+<h2 id="policy-81"><a class="header" href="#policy-81">Policy</a></h2>
 <pre><code class="language-text">// The `if C has attr then ... else false` idiom guards an optional field,
 // falling back to false when the output record is absent.
 @id("approve_zero_proceeds")
@@ -19702,7 +19879,7 @@ when {
     else false
 };
 </code></pre>
-<h2 id="schema-80"><a class="header" href="#schema-80">Schema</a></h2>
+<h2 id="schema-81"><a class="header" href="#schema-81">Schema</a></h2>
 <pre><code class="language-text">namespace Drupe {
   type ApproveSaleInput = {
     shares: Long,
@@ -19848,12 +20025,12 @@ clauses, so every <code>GetStockInfo</code> request is allowed.</p>
 <pre><code>dogwood validate policy.dw --policy-schema schema.cedarschema
 </code></pre>
 <p>Referenced by <code>guide/02-policy-language.md</code> — The Policy Language.</p>
-<h2 id="policy-81"><a class="header" href="#policy-81">Policy</a></h2>
+<h2 id="policy-82"><a class="header" href="#policy-82">Policy</a></h2>
 <pre><code class="language-text">// The simplest possible policy: a single permit with no further condition.
 @id("get_stock_info")
 permit ( principal, action == Drupe::Action::"GetStockInfo", resource );
 </code></pre>
-<h2 id="schema-81"><a class="header" href="#schema-81">Schema</a></h2>
+<h2 id="schema-82"><a class="header" href="#schema-82">Schema</a></h2>
 <pre><code class="language-text">namespace Drupe {
   type ApproveSaleInput = {
     shares: Long,
@@ -20038,7 +20215,7 @@ equivalent, <em>validating</em> field-injection macro from corpus
 <code>0041_field_injection_omitted_field</code> to teach the same <code>?s{…}</code>
 refinement-in-macro-body point.</p>
 <p>Referenced by guide/04-temporal-expressions.</p>
-<h2 id="policy-82"><a class="header" href="#policy-82">Policy</a></h2>
+<h2 id="policy-83"><a class="header" href="#policy-83">Policy</a></h2>
 <pre><code class="language-text">// A `def temporal` macro whose predicate-valued parameter `?s` is REFINED in
 // the macro body with an injected field (`?s{ input.status: "approved" }`),
 // forcing that filter onto whatever event the caller passes -- the caller
@@ -20062,7 +20239,7 @@ when temporal {
     )
 };
 </code></pre>
-<h2 id="schema-82"><a class="header" href="#schema-82">Schema</a></h2>
+<h2 id="schema-83"><a class="header" href="#schema-83">Schema</a></h2>
 <pre><code class="language-text">namespace Drupe {
   type ApproveInput = {
     status: String,
@@ -20108,14 +20285,14 @@ when temporal {
   };
 }
 </code></pre>
-<h2 id="trace-47"><a class="header" href="#trace-47">Trace</a></h2>
+<h2 id="trace-48"><a class="header" href="#trace-48">Trace</a></h2>
 <pre><code class="language-text">@0 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { status: "approved", user: "alice" }, system: { now: datetime("1970-01-01T00:00:00Z") }) Drupe::Action::"Approve"::request(input: { status: "approved", user: "alice" }, callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", requestId: "u1")
 @10 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { user: "alice" }, system: { now: datetime("1970-01-01T00:00:10Z") }) Drupe::Action::"Submit"::request(input: { user: "alice" }, callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", requestId: "u2")
 @20 scope(principal: Drupe::OAuthUser::"bob", resource: Drupe::Gateway::"gw1") request_context(input: { user: "bob" }, system: { now: datetime("1970-01-01T00:00:20Z") }) Drupe::Action::"Submit"::request(input: { user: "bob" }, callerPrincipal: Drupe::OAuthUser::"bob", callerResource: Drupe::Gateway::"gw1", requestId: "u3")
 @30 scope(principal: Drupe::OAuthUser::"carol", resource: Drupe::Gateway::"gw1") request_context(input: { status: "pending", user: "carol" }, system: { now: datetime("1970-01-01T00:00:30Z") }) Drupe::Action::"Approve"::request(input: { status: "pending", user: "carol" }, callerPrincipal: Drupe::OAuthUser::"carol", callerResource: Drupe::Gateway::"gw1", requestId: "u4")
 @40 scope(principal: Drupe::OAuthUser::"carol", resource: Drupe::Gateway::"gw1") request_context(input: { user: "carol" }, system: { now: datetime("1970-01-01T00:00:40Z") }) Drupe::Action::"Submit"::request(input: { user: "carol" }, callerPrincipal: Drupe::OAuthUser::"carol", callerResource: Drupe::Gateway::"gw1", requestId: "u5")
 </code></pre>
-<h2 id="expected-output-47"><a class="header" href="#expected-output-47">Expected Output</a></h2>
+<h2 id="expected-output-48"><a class="header" href="#expected-output-48">Expected Output</a></h2>
 <pre><code class="language-text">@0 (time point 0): DENY
 @10 (time point 1): ALLOW  [rules: 0]
 @20 (time point 2): DENY
@@ -20143,7 +20320,7 @@ applies, so the decision is a <strong>deny</strong>).</li>
 <li><code>@200</code> — bob raises an <code>Alert</code> on <code>s2</code> with no prior login → <strong>deny</strong>.</li>
 </ul>
 <p>Referenced by <code>guide/06-macros.md</code>.</p>
-<h2 id="policy-83"><a class="header" href="#policy-83">Policy</a></h2>
+<h2 id="policy-84"><a class="header" href="#policy-84">Policy</a></h2>
 <pre><code class="language-text">// An aggregation-flavoured temporal macro: `count_formerly(?w, ?s)` counts
 // the timepoints in a window at which a predicate held. It is spliced into a
 // comparison inside `exists`, never called on its own. Note `$t` is a fresh
@@ -20167,7 +20344,7 @@ when temporal {
     )
 };
 </code></pre>
-<h2 id="schema-83"><a class="header" href="#schema-83">Schema</a></h2>
+<h2 id="schema-84"><a class="header" href="#schema-84">Schema</a></h2>
 <pre><code class="language-text">namespace Drupe {
   type AlertInput = {
     level: Long,
@@ -20282,12 +20459,12 @@ when temporal {
   };
 }
 </code></pre>
-<h2 id="trace-48"><a class="header" href="#trace-48">Trace</a></h2>
+<h2 id="trace-49"><a class="header" href="#trace-49">Trace</a></h2>
 <pre><code class="language-text">@0 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { server: "s1", user: "alice" }, system: { now: datetime("1970-01-01T00:00:00Z") }) Drupe::Action::"Login"::request(input: { server: "s1", user: "alice" }, callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", requestId: "u1")
 @100 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { level: 1, server: "s1" }, system: { now: datetime("1970-01-01T00:01:40Z") }) Drupe::Action::"Alert"::request(input: { level: 1, server: "s1" }, callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", requestId: "u2")
 @200 scope(principal: Drupe::OAuthUser::"bob", resource: Drupe::Gateway::"gw1") request_context(input: { level: 1, server: "s2" }, system: { now: datetime("1970-01-01T00:03:20Z") }) Drupe::Action::"Alert"::request(input: { level: 1, server: "s2" }, callerPrincipal: Drupe::OAuthUser::"bob", callerResource: Drupe::Gateway::"gw1", requestId: "u3")
 </code></pre>
-<h2 id="expected-output-48"><a class="header" href="#expected-output-48">Expected Output</a></h2>
+<h2 id="expected-output-49"><a class="header" href="#expected-output-49">Expected Output</a></h2>
 <pre><code class="language-text">@0 (time point 0): DENY
 @100 (time point 1): ALLOW  [rules: 0]
 @200 (time point 2): DENY
@@ -20310,7 +20487,7 @@ and read doc1 within 1h).</li>
 both macros fail).</li>
 </ul>
 <p>Referenced by <code>guide/06-macros.md</code>.</p>
-<h2 id="policy-84"><a class="header" href="#policy-84">Policy</a></h2>
+<h2 id="policy-85"><a class="header" href="#policy-85">Policy</a></h2>
 <pre><code class="language-text">// Two condition macros composed with `&amp;&amp;` inside one temporal block.
 def temporal recently_logged_in(?u) {
     formerly within 1h Drupe::Action::"Login"::response{ input.user: ?u }
@@ -20332,7 +20509,7 @@ when temporal {
     &amp;&amp; recently_read(context.input.user, context.input.document)
 };
 </code></pre>
-<h2 id="schema-84"><a class="header" href="#schema-84">Schema</a></h2>
+<h2 id="schema-85"><a class="header" href="#schema-85">Schema</a></h2>
 <pre><code class="language-text">namespace Drupe {
   type ContentFilterFinding = {
     severityScore: decimal
@@ -20464,7 +20641,7 @@ when temporal {
   };
 }
 </code></pre>
-<h2 id="trace-49"><a class="header" href="#trace-49">Trace</a></h2>
+<h2 id="trace-50"><a class="header" href="#trace-50">Trace</a></h2>
 <pre><code class="language-text">@0 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { server: "s1", user: "alice" }, system: { now: datetime("1970-01-01T00:00:00Z") }) Drupe::Action::"Login"::request(input: { server: "s1", user: "alice" }, callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", requestId: "u1")
 @5 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { server: "s1", user: "alice" }) Drupe::Action::"Login"::response(input: { server: "s1", user: "alice" }, output: {}, callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", requestId: "u1")
 @10 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { document: "doc1", user: "alice" }, system: { now: datetime("1970-01-01T00:00:10Z") }) Drupe::Action::"Read"::request(input: { document: "doc1", user: "alice" }, callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", requestId: "u2")
@@ -20473,7 +20650,7 @@ when temporal {
 @30 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { document: "doc2", user: "alice" }, system: { now: datetime("1970-01-01T00:00:30Z") }) Drupe::Action::"Write"::request(input: { document: "doc2", user: "alice" }, callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", requestId: "u4")
 @40 scope(principal: Drupe::OAuthUser::"bob", resource: Drupe::Gateway::"gw1") request_context(input: { document: "doc1", user: "bob" }, system: { now: datetime("1970-01-01T00:00:40Z") }) Drupe::Action::"Write"::request(input: { document: "doc1", user: "bob" }, callerPrincipal: Drupe::OAuthUser::"bob", callerResource: Drupe::Gateway::"gw1", requestId: "u5")
 </code></pre>
-<h2 id="expected-output-49"><a class="header" href="#expected-output-49">Expected Output</a></h2>
+<h2 id="expected-output-50"><a class="header" href="#expected-output-50">Expected Output</a></h2>
 <pre><code class="language-text">@0 (time point 0): DENY
 @10 (time point 1): DENY
 @20 (time point 2): ALLOW  [rules: 0]
@@ -20498,7 +20675,7 @@ read for the same user + document is within the window).</li>
 <li><code>@200</code> — bob <code>Write</code>s <code>doc2</code> with no prior read → <strong>deny</strong>.</li>
 </ul>
 <p>Referenced by <code>guide/06-macros.md</code>.</p>
-<h2 id="policy-85"><a class="header" href="#policy-85">Policy</a></h2>
+<h2 id="policy-86"><a class="header" href="#policy-86">Policy</a></h2>
 <pre><code class="language-text">// A condition-flavoured temporal macro. `once(?w, ?s)` wraps a window and a
 // whole condition in `formerly within`. Callable wherever a temporal
 // condition is expected.
@@ -20513,7 +20690,7 @@ when temporal {
     })
 };
 </code></pre>
-<h2 id="schema-85"><a class="header" href="#schema-85">Schema</a></h2>
+<h2 id="schema-86"><a class="header" href="#schema-86">Schema</a></h2>
 <pre><code class="language-text">namespace Drupe {
   type ApproveInput = {
     approver: String,
@@ -20708,12 +20885,12 @@ when temporal {
   };
 }
 </code></pre>
-<h2 id="trace-50"><a class="header" href="#trace-50">Trace</a></h2>
+<h2 id="trace-51"><a class="header" href="#trace-51">Trace</a></h2>
 <pre><code class="language-text">@0 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { document: "doc1", user: "alice" }, system: { now: datetime("1970-01-01T00:00:00Z") }) Drupe::Action::"Read"::request(input: { document: "doc1", user: "alice" }, callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", requestId: "u1")
 @100 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { document: "doc1", user: "alice" }, system: { now: datetime("1970-01-01T00:01:40Z") }) Drupe::Action::"Write"::request(input: { document: "doc1", user: "alice" }, callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", requestId: "u2")
 @200 scope(principal: Drupe::OAuthUser::"bob", resource: Drupe::Gateway::"gw1") request_context(input: { document: "doc2", user: "bob" }, system: { now: datetime("1970-01-01T00:03:20Z") }) Drupe::Action::"Write"::request(input: { document: "doc2", user: "bob" }, callerPrincipal: Drupe::OAuthUser::"bob", callerResource: Drupe::Gateway::"gw1", requestId: "u3")
 </code></pre>
-<h2 id="expected-output-50"><a class="header" href="#expected-output-50">Expected Output</a></h2>
+<h2 id="expected-output-51"><a class="header" href="#expected-output-51">Expected Output</a></h2>
 <pre><code class="language-text">@0 (time point 0): ALLOW  [rules: 0]
 @100 (time point 1): ALLOW  [rules: 0]
 @200 (time point 2): DENY
@@ -20741,7 +20918,7 @@ aggregate inside an <code>exists (total: Long)</code> binder.</p>
 This example follows the guide (<code>&gt; 100</code>), so <code>expected.out</code> was captured from a
 fresh <code>dogwood replay</code> of this policy.</p>
 <p>Referenced by <code>guide/06-macros.md</code>.</p>
-<h2 id="policy-86"><a class="header" href="#policy-86">Policy</a></h2>
+<h2 id="policy-87"><a class="header" href="#policy-87">Policy</a></h2>
 <pre><code class="language-text">// `sum_formerly` uses a binder-position parameter `?a` (the sum's bound
 // variable, passed as the bare identifier `a`) plus a macro-introduced fresh
 // binder `$t`. The aggregate is compared inside an `exists (total: Long)`.
@@ -20764,7 +20941,7 @@ when temporal {
     )
 };
 </code></pre>
-<h2 id="schema-86"><a class="header" href="#schema-86">Schema</a></h2>
+<h2 id="schema-87"><a class="header" href="#schema-87">Schema</a></h2>
 <pre><code class="language-text">namespace Drupe {
   type AlertInput = {
     level: Long,
@@ -20912,7 +21089,7 @@ when temporal {
   };
 }
 </code></pre>
-<h2 id="trace-51"><a class="header" href="#trace-51">Trace</a></h2>
+<h2 id="trace-52"><a class="header" href="#trace-52">Trace</a></h2>
 <pre><code class="language-text">@0 scope(principal: Drupe::OAuthUser::"s1", resource: Drupe::Gateway::"gw1") request_context(input: { amount: 40, user: "alice" }, system: { now: datetime("1970-01-01T00:00:00Z") }) Drupe::Action::"Transfer"::request(input: { amount: 40, user: "alice" }, callerPrincipal: Drupe::OAuthUser::"s1", callerResource: Drupe::Gateway::"gw1", requestId: "u1")
 @1 scope(principal: Drupe::OAuthUser::"s1", resource: Drupe::Gateway::"gw1") Drupe::Action::"Transfer"::response(input: { amount: 40, user: "alice" }, callerPrincipal: Drupe::OAuthUser::"s1", callerResource: Drupe::Gateway::"gw1", requestId: "u1")
 @2 scope(principal: Drupe::OAuthUser::"s1", resource: Drupe::Gateway::"gw1") request_context(input: { level: 1, server: "s1" }, system: { now: datetime("1970-01-01T00:00:02Z") }) Drupe::Action::"Alert"::request(input: { level: 1, server: "s1" }, callerPrincipal: Drupe::OAuthUser::"s1", callerResource: Drupe::Gateway::"gw1", requestId: "a1")
@@ -20922,7 +21099,7 @@ when temporal {
 @6 scope(principal: Drupe::OAuthUser::"s1", resource: Drupe::Gateway::"gw1") request_context(input: { level: 2, server: "s1" }, system: { now: datetime("1970-01-01T00:00:06Z") }) Drupe::Action::"Alert"::request(input: { level: 2, server: "s1" }, callerPrincipal: Drupe::OAuthUser::"s1", callerResource: Drupe::Gateway::"gw1", requestId: "a2")
 @7 scope(principal: Drupe::OAuthUser::"s1", resource: Drupe::Gateway::"gw1") Drupe::Action::"Alert"::response(input: { level: 2, server: "s1" }, callerPrincipal: Drupe::OAuthUser::"s1", callerResource: Drupe::Gateway::"gw1", requestId: "a2")
 </code></pre>
-<h2 id="expected-output-51"><a class="header" href="#expected-output-51">Expected Output</a></h2>
+<h2 id="expected-output-52"><a class="header" href="#expected-output-52">Expected Output</a></h2>
 <pre><code class="language-text">@0 (time point 0): DENY
 @2 (time point 1): DENY
 @4 (time point 2): DENY
@@ -20992,7 +21169,7 @@ dogwood replay   policy.dw --policy-schema schema.cedarschema --trace trace.log
 <p>World: <code>procure</code>. Default event schema; no providers.</p>
 <p>Referenced by guide/04-temporal-expressions.md (arithmetic in comparison
 operands).</p>
-<h2 id="policy-87"><a class="header" href="#policy-87">Policy</a></h2>
+<h2 id="policy-88"><a class="header" href="#policy-88">Policy</a></h2>
 <pre><code class="language-text">// Two-way invoice match with a tolerance: an invoice is auto-payable only
 // when a completed purchase-order creation (a `CreatePurchaseOrder`
 // response, not just a request that may have failed) with the same id
@@ -21020,7 +21197,7 @@ when temporal {
     )
 };
 </code></pre>
-<h2 id="schema-87"><a class="header" href="#schema-87">Schema</a></h2>
+<h2 id="schema-88"><a class="header" href="#schema-88">Schema</a></h2>
 <pre><code class="language-text">namespace Procure {
   type CreatePurchaseOrderInput = {
     po_id: String,
@@ -21067,7 +21244,7 @@ when temporal {
   };
 }
 </code></pre>
-<h2 id="trace-52"><a class="header" href="#trace-52">Trace</a></h2>
+<h2 id="trace-53"><a class="header" href="#trace-53">Trace</a></h2>
 <pre><code class="language-text">@0 scope(principal: Procure::OAuthUser::"alice", resource: Procure::Gateway::"gw1") request_context(input: { po_id: "po-1", amount: 1000 }, system: { now: datetime("1970-01-01T00:00:00Z") }) Procure::Action::"CreatePurchaseOrder"::request(input: { po_id: "po-1", amount: 1000 }, callerPrincipal: Procure::OAuthUser::"alice", callerResource: Procure::Gateway::"gw1", requestId: "p1")
 @1 scope(principal: Procure::OAuthUser::"alice", resource: Procure::Gateway::"gw1") Procure::Action::"CreatePurchaseOrder"::response(input: { po_id: "po-1", amount: 1000 }, callerPrincipal: Procure::OAuthUser::"alice", callerResource: Procure::Gateway::"gw1", requestId: "p1")
 @10 scope(principal: Procure::OAuthUser::"alice", resource: Procure::Gateway::"gw1") request_context(input: { po_id: "po-1", amount: 1040 }, system: { now: datetime("1970-01-01T00:00:10Z") }) Procure::Action::"PayInvoice"::request(input: { po_id: "po-1", amount: 1040 }, callerPrincipal: Procure::OAuthUser::"alice", callerResource: Procure::Gateway::"gw1", requestId: "i1")
@@ -21077,7 +21254,7 @@ when temporal {
 @41 scope(principal: Procure::OAuthUser::"alice", resource: Procure::Gateway::"gw1") Procure::Action::"CreatePurchaseOrder"::response(input: { po_id: "po-2", amount: 200 }, callerPrincipal: Procure::OAuthUser::"alice", callerResource: Procure::Gateway::"gw1", requestId: "p2")
 @50 scope(principal: Procure::OAuthUser::"alice", resource: Procure::Gateway::"gw1") request_context(input: { po_id: "po-2", amount: 240 }, system: { now: datetime("1970-01-01T00:00:50Z") }) Procure::Action::"PayInvoice"::request(input: { po_id: "po-2", amount: 240 }, callerPrincipal: Procure::OAuthUser::"alice", callerResource: Procure::Gateway::"gw1", requestId: "i4")
 </code></pre>
-<h2 id="expected-output-52"><a class="header" href="#expected-output-52">Expected Output</a></h2>
+<h2 id="expected-output-53"><a class="header" href="#expected-output-53">Expected Output</a></h2>
 <pre><code class="language-text">@0 (time point 0): DENY
 @10 (time point 1): ALLOW  [rules: 0]
 @20 (time point 2): DENY
@@ -21145,7 +21322,7 @@ dogwood replay   policy.dw --policy-schema schema.cedarschema --trace trace.log
 <p>World: <code>priorauth</code>. Default event schema; no providers.</p>
 <p>Referenced by guide/04-temporal-expressions.md (arithmetic in comparison
 operands).</p>
-<h2 id="policy-88"><a class="header" href="#policy-88">Policy</a></h2>
+<h2 id="policy-89"><a class="header" href="#policy-89">Policy</a></h2>
 <pre><code class="language-text">// A share-of-total cap: touchless (automated) approvals may proceed only
 // while they make up at most 85% of the human decisions seen in the window.
 //
@@ -21169,7 +21346,7 @@ when temporal {
     )
 };
 </code></pre>
-<h2 id="schema-88"><a class="header" href="#schema-88">Schema</a></h2>
+<h2 id="schema-89"><a class="header" href="#schema-89">Schema</a></h2>
 <pre><code class="language-text">namespace PriorAuth {
   type DecideInput = {
     case: String
@@ -21214,7 +21391,7 @@ when temporal {
   };
 }
 </code></pre>
-<h2 id="trace-53"><a class="header" href="#trace-53">Trace</a></h2>
+<h2 id="trace-54"><a class="header" href="#trace-54">Trace</a></h2>
 <pre><code class="language-text">@0 scope(principal: PriorAuth::OAuthUser::"agent", resource: PriorAuth::Gateway::"gw1") request_context(input: { case: "c1" }, system: { now: datetime("1970-01-01T00:00:00Z") }) PriorAuth::Action::"Decide"::request(input: { case: "c1" }, callerPrincipal: PriorAuth::OAuthUser::"agent", callerResource: PriorAuth::Gateway::"gw1", requestId: "d1")
 @1 scope(principal: PriorAuth::OAuthUser::"agent", resource: PriorAuth::Gateway::"gw1") PriorAuth::Action::"Decide"::response(input: { case: "c1" }, callerPrincipal: PriorAuth::OAuthUser::"agent", callerResource: PriorAuth::Gateway::"gw1", requestId: "d1")
 @2 scope(principal: PriorAuth::OAuthUser::"agent", resource: PriorAuth::Gateway::"gw1") request_context(input: { case: "c2" }, system: { now: datetime("1970-01-01T00:00:02Z") }) PriorAuth::Action::"Decide"::request(input: { case: "c2" }, callerPrincipal: PriorAuth::OAuthUser::"agent", callerResource: PriorAuth::Gateway::"gw1", requestId: "d2")
@@ -21232,7 +21409,7 @@ when temporal {
 @51 scope(principal: PriorAuth::OAuthUser::"agent", resource: PriorAuth::Gateway::"gw1") PriorAuth::Action::"Decide"::response(input: { case: "c8" }, callerPrincipal: PriorAuth::OAuthUser::"agent", callerResource: PriorAuth::Gateway::"gw1", requestId: "d4")
 @60 scope(principal: PriorAuth::OAuthUser::"agent", resource: PriorAuth::Gateway::"gw1") request_context(input: { case: "c9" }, system: { now: datetime("1970-01-01T00:01:00Z") }) PriorAuth::Action::"TouchlessApprove"::request(input: { case: "c9" }, callerPrincipal: PriorAuth::OAuthUser::"agent", callerResource: PriorAuth::Gateway::"gw1", requestId: "t5")
 </code></pre>
-<h2 id="expected-output-53"><a class="header" href="#expected-output-53">Expected Output</a></h2>
+<h2 id="expected-output-54"><a class="header" href="#expected-output-54">Expected Output</a></h2>
 <pre><code class="language-text">@0 (time point 0): DENY
 @2 (time point 1): DENY
 @4 (time point 2): DENY
@@ -21254,7 +21431,7 @@ principals that are <code>OAuthUser</code>s belonging to the <code>traders</code
 target <code>Drupe::Team::"traders"</code> type-checks — the stock <code>GetStockInfo</code>
 schema has no <code>Team</code> type.</p>
 <p>Referenced by <code>guide/02-policy-language.md</code> — The Policy Language.</p>
-<h2 id="policy-89"><a class="header" href="#policy-89">Policy</a></h2>
+<h2 id="policy-90"><a class="header" href="#policy-90">Policy</a></h2>
 <pre><code class="language-text">// `is Type in Group` scope: principal must be an OAuthUser AND a member of
 // the traders team.
 @id("traders_only_scope")
@@ -21264,7 +21441,7 @@ permit (
     resource
 );
 </code></pre>
-<h2 id="schema-89"><a class="header" href="#schema-89">Schema</a></h2>
+<h2 id="schema-90"><a class="header" href="#schema-90">Schema</a></h2>
 <pre><code class="language-text">namespace Drupe {
   type GetStockInfoInput = { stock: String };
   type GetStockInfoOutput = { info: String };
@@ -21297,7 +21474,7 @@ form <code>previous</code>’s single-atom body.</p>
 <code>0268_previous_containing_nested</code> (<code>Login</code> with <code>user</code>+<code>server</code> input, plus
 <code>Transfer</code>). Default event schema.</p>
 <p>Referenced by <code>guide/04-temporal-expressions</code>.</p>
-<h2 id="policy-90"><a class="header" href="#policy-90">Policy</a></h2>
+<h2 id="policy-91"><a class="header" href="#policy-91">Policy</a></h2>
 <pre><code class="language-text">// `previous`'s body is an atom, so a conjunction must be parenthesized. Permit
 // a Transfer only if the immediately preceding event (within 2h) was a Login
 // by the same user AND to server "s1".
@@ -21314,7 +21491,7 @@ when temporal {
     )
 };
 </code></pre>
-<h2 id="schema-90"><a class="header" href="#schema-90">Schema</a></h2>
+<h2 id="schema-91"><a class="header" href="#schema-91">Schema</a></h2>
 <pre><code class="language-text">namespace Drupe {
   type ContentFilterFinding = {
     severityScore: decimal
@@ -21443,7 +21620,7 @@ approval is within the window).</li>
 <li><code>@5000</code> — bob sells MSFT with no prior approval → <strong>deny</strong>.</li>
 </ul>
 <p>Referenced by <code>guide/04-temporal-expressions.md</code>.</p>
-<h2 id="policy-91"><a class="header" href="#policy-91">Policy</a></h2>
+<h2 id="policy-92"><a class="header" href="#policy-92">Policy</a></h2>
 <pre><code class="language-text">// Permit selling shares of a stock only if the same user had that sale
 // approved within the last hour. The `when temporal { … }` block is the
 // temporal marker; its body reads the accumulated event history.
@@ -21463,7 +21640,7 @@ when temporal {
     }
 };
 </code></pre>
-<h2 id="schema-91"><a class="header" href="#schema-91">Schema</a></h2>
+<h2 id="schema-92"><a class="header" href="#schema-92">Schema</a></h2>
 <pre><code class="language-text">namespace Drupe {
   type ApproveSaleInput = {
     shares: Long,
@@ -21600,13 +21777,13 @@ when temporal {
   };
 }
 </code></pre>
-<h2 id="trace-54"><a class="header" href="#trace-54">Trace</a></h2>
+<h2 id="trace-55"><a class="header" href="#trace-55">Trace</a></h2>
 <pre><code class="language-text">@0 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { shares: 5, stock: "AMZN" }, system: { now: datetime("1970-01-01T00:00:00Z") }) Drupe::Action::"ApproveSale"::request(input: { shares: 5, stock: "AMZN" }, callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", requestId: "u1")
 @50 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { shares: 5, stock: "AMZN" }) Drupe::Action::"ApproveSale"::response(input: { shares: 5, stock: "AMZN" }, output: { approved: true }, callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", requestId: "u1")
 @100 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { shares: 5, stock: "AMZN" }, system: { now: datetime("1970-01-01T00:01:40Z") }) Drupe::Action::"SellShares"::request(input: { shares: 5, stock: "AMZN" }, callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", requestId: "u2")
 @5000 scope(principal: Drupe::OAuthUser::"bob", resource: Drupe::Gateway::"gw1") request_context(input: { shares: 5, stock: "MSFT" }, system: { now: datetime("1970-01-01T01:23:20Z") }) Drupe::Action::"SellShares"::request(input: { shares: 5, stock: "MSFT" }, callerPrincipal: Drupe::OAuthUser::"bob", callerResource: Drupe::Gateway::"gw1", requestId: "u3")
 </code></pre>
-<h2 id="expected-output-54"><a class="header" href="#expected-output-54">Expected Output</a></h2>
+<h2 id="expected-output-55"><a class="header" href="#expected-output-55">Expected Output</a></h2>
 <pre><code class="language-text">@0 (time point 0): DENY
 @100 (time point 1): ALLOW  [rules: 0]
 @5000 (time point 2): DENY
@@ -21638,7 +21815,7 @@ pin fails).</li>
 (the window has expired).</li>
 </ul>
 <p>Referenced by <code>guide/04-temporal-expressions.md</code>.</p>
-<h2 id="policy-92"><a class="header" href="#policy-92">Policy</a></h2>
+<h2 id="policy-93"><a class="header" href="#policy-93">Policy</a></h2>
 <pre><code class="language-text">// Permit a Write only if the same user successfully read the same document
 // within the last hour (the canonical write-after-read policy). `formerly
 // within 1h` is the existential past operator; `input.user`/`input.document`
@@ -21656,7 +21833,7 @@ when temporal {
     }
 };
 </code></pre>
-<h2 id="schema-92"><a class="header" href="#schema-92">Schema</a></h2>
+<h2 id="schema-93"><a class="header" href="#schema-93">Schema</a></h2>
 <pre><code class="language-text">namespace Drupe {
   type ApproveInput = {
     approver: String,
@@ -21851,7 +22028,7 @@ when temporal {
   };
 }
 </code></pre>
-<h2 id="trace-55"><a class="header" href="#trace-55">Trace</a></h2>
+<h2 id="trace-56"><a class="header" href="#trace-56">Trace</a></h2>
 <pre><code class="language-text">@0 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { document: "doc1", user: "alice" }, system: { now: datetime("1970-01-01T00:00:00Z") }) Drupe::Action::"Read"::request(input: { document: "doc1", user: "alice" }, callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", requestId: "u1")
 @5 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { document: "doc1", user: "alice" }) Drupe::Action::"Read"::response(input: { document: "doc1", user: "alice" }, output: { result: true }, callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", requestId: "u1")
 @10 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { document: "doc1", user: "alice" }, system: { now: datetime("1970-01-01T00:00:10Z") }) Drupe::Action::"Write"::request(input: { document: "doc1", user: "alice" }, callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", requestId: "u2")
@@ -21859,7 +22036,7 @@ when temporal {
 @30 scope(principal: Drupe::OAuthUser::"bob", resource: Drupe::Gateway::"gw1") request_context(input: { document: "doc1", user: "bob" }, system: { now: datetime("1970-01-01T00:00:30Z") }) Drupe::Action::"Write"::request(input: { document: "doc1", user: "bob" }, callerPrincipal: Drupe::OAuthUser::"bob", callerResource: Drupe::Gateway::"gw1", requestId: "u4")
 @3700 scope(principal: Drupe::OAuthUser::"alice", resource: Drupe::Gateway::"gw1") request_context(input: { document: "doc1", user: "alice" }, system: { now: datetime("1970-01-01T01:01:40Z") }) Drupe::Action::"Write"::request(input: { document: "doc1", user: "alice" }, callerPrincipal: Drupe::OAuthUser::"alice", callerResource: Drupe::Gateway::"gw1", requestId: "u5")
 </code></pre>
-<h2 id="expected-output-55"><a class="header" href="#expected-output-55">Expected Output</a></h2>
+<h2 id="expected-output-56"><a class="header" href="#expected-output-56">Expected Output</a></h2>
 <pre><code class="language-text">@0 (time point 0): DENY
 @10 (time point 1): ALLOW  [rules: 0]
 @20 (time point 2): DENY
