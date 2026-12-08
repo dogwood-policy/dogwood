@@ -201,6 +201,7 @@ dogwood validate probe.dw --policy-schema schema.cedarschema
 
 with, for example:
 
+<!-- example-source: examples/get_amzn_stock_info/policy.dw -->
 ```text
 permit ( principal, action == Drupe::Action::"GetStockInfo", resource )
 when { context.input.stock == "AMZN" };
