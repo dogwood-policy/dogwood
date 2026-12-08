@@ -167,6 +167,7 @@ the user's words and an `@id("…")`. Keep the scope as the coarse filter and pu
 fine logic in `when`/`unless`. Example — "only permit selling under 100 shares
 of anything but AMZN":
 
+<!-- example-source: examples/sell_small_non_amzn/policy.dw -->
 ```text
 // Permit small share sales, but never for AMZN.
 @id("sell_small_non_amzn")
@@ -187,12 +188,13 @@ When the requirement is about the past, attach a `when temporal { … }` (or
 `unless temporal { … }` for absence) and build the body from predicates and the
 three operators. The canonical write-after-read shape:
 
+<!-- example-source: examples/write_after_read_formerly/policy.dw -->
 ```text
-// Permit a Write only if this user read the same document within the last hour.
+// Permit a Write only if this user successfully read the same document within the last hour.
 @id("write_after_read")
 permit ( principal, action == Drupe::Action::"Write", resource )
 when temporal {
-    formerly within 1h Drupe::Action::"Read"::request{
+    formerly within 1h Drupe::Action::"Read"::response{
         input.user: context.input.user,
         input.document: context.input.document
     }

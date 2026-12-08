@@ -1,0 +1,5 @@
+// Permit small share sales, but never for AMZN.
+@id("sell_small_non_amzn")
+permit ( principal, action == Drupe::Action::"SellShares", resource )
+when   { context.input.shares < 100 }
+unless { context.input.stock == "AMZN" };
