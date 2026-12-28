@@ -23,7 +23,8 @@ In a rule (`authorize_hoist_of_valid`): for a valid policy set, a condition
 `when temporal { formerly within w (ψ && c) }`, `c` the translation of a Cedar expression `e`, can
 be replaced by `when { e }` and `when temporal { formerly within w ψ }`, with the same outcome
 under every reading, given what the embedding itself needs (`authorize_toTemporal_of_valid`): the
-decision event supplies the scope entities `c` reads, and Cedar's arithmetic does not overflow.
+orderings of `c` are typed as `Long`s (`OrdersLongs`), the decision event supplies the scope
+entities `c` reads, and Cedar's arithmetic does not overflow.
 Likewise `previous` and the anchor of `since` (`Hoists`). Only a `when` condition splits: an
 `unless` of a conjunction is not two `unless` conditions.
 -/
@@ -454,17 +455,20 @@ theorem authorize_hoist {qs₁ qs₂ : Policies} {q : Policy} {pre post : Condit
 For a valid policy set with a rule's condition `when temporal { F₁ }`, where `F₁` hoists `c`, the
 translation of the Cedar expression `e`, leaving `F₂` (`hoists_formerly`, `hoists_previous`,
 `hoists_since_anchor`), replacing it by `when { e }` and `when temporal { F₂ }` gives the same
-outcome at a timepoint of a trace, under every reading, where the decision event supplies the
-scope entities whose attributes `c` reads when the rule's scope holds, and where Cedar's
-arithmetic does not overflow. Validity types `c`
-at the leaf's position, which is what makes Cedar evaluate `e` to a `Bool` that fits there
-(`fits_of_wellTyped`). -/
+outcome at a timepoint of a trace, under every reading, where the orderings of `c` are typed as
+`Long`s at the leaf's position (`OrdersLongs`), where the decision event supplies the scope
+entities whose attributes `c` reads when the rule's scope holds, and where Cedar's arithmetic does
+not overflow. Validity types `c` at the leaf's position, which, with its orderings typed as
+`Long`s, is what makes Cedar evaluate `e` to a `Bool` that fits there (`fits_of_wellTyped`). -/
 theorem authorize_hoist_of_valid {qs₁ qs₂ : Policies} {q : Policy}
     {pre post : Conditions} {e : Cedar.Spec.Expr} {c F₁ F₂ : Formula}
     (hφ : toTemporal e = some c) (hh : Hoists P.schema c F₁ F₂)
     (hps : P.policies = qs₁ ++ q.withCondition pre ⟨.when, .temporal F₁⟩
       post :: qs₂)
     (hv : P.Valid)
+    (hlong : ∀ F, ((.inl F₁ : Leaf), F) ∈
+        (q.withCondition pre ⟨.when, .temporal F₁⟩ post).toExpr.leafFacts [] →
+      ∀ env ∈ P.envsOf q, OrdersLongs (P.typingCtx env F) c)
     (hsup : ∀ p pr rs, σ[n]? = some p → p.event.principal = some pr →
       p.event.resource = some rs →
       q.ScopeHolds (p.event.request pr rs) (P.decisionEntities p.event) →
@@ -496,7 +500,7 @@ theorem authorize_hoist_of_valid {qs₁ qs₂ : Policies} {q : Policy}
   obtain ⟨hfit, hb⟩ := fits_of_wellTyped (C := P.typingCtx env F)
     (req := p.event.request pr rs) (es := P.decisionEntities p.event) rfl ha.principal
     ha.resource (instanceOf_of_admits ha hreq) hfacts
-    (storeReads_decisionEntities hv henv p.event) e c hφ hc hsupp
+    (storeReads_decisionEntities hv henv p.event) e c hφ hc (hlong F hmem env henvq) hsupp
   rcases hb with hb | hb
   · exact ⟨hfit, hb⟩
   · exact absurd hb (hnov p pr rs hσ ha hs hpre)

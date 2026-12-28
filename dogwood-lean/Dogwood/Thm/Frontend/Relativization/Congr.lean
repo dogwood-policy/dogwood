@@ -28,7 +28,7 @@ theorem AgreeOff.refl (pre : String) (v : Valuation) : AgreeOff pre v v := fun _
 theorem AgreeOff.bind {pre : String} {v v' : Valuation} (h : AgreeOff pre v v') {x : String}
     (hx : hasPrefix pre x = true) (w : TVal) : AgreeOff pre v (v'.bind x w) := by
   intro y hy
-  simp only [Valuation.bind, if_neg (ne_of_startsWith hy hx)]
+  simp only [Valuation.bind, ite_eq_right (ne_of_startsWith hy hx)]
   exact h y hy
 
 theorem AgreeOff.bindAll {pre : String} {v v' : Valuation} (h : AgreeOff pre v v')
@@ -136,7 +136,7 @@ theorem xsat_congr_names : (c : Condition) → (v v' : Valuation) → (j : Nat) 
     refine xsat_congr_names c _ _ j fun y hy => ?_
     by_cases hyx : y = x
     · subst hyx; simp [Valuation.bind]
-    · simp only [Valuation.bind, if_neg hyx]
+    · simp only [Valuation.bind, ite_eq_right hyx]
       exact h y (.inr hy)
   | ⟨_, .predicate ⟨_, ns, a, kd, args⟩⟩, v, v', j, h => by
     simp only [condNames, kindNames] at h

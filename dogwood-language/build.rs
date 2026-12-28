@@ -4,8 +4,14 @@
 //! what it prints as `cargo:KEY=VALUE` reaches the build script of every crate
 //! that depends on this one directly, as `DEP_DOGWOOD_LEAN_<KEY>`.
 //!
-//! Without the `lean-frontend` feature it prints `cargo:lean=0` and does nothing
-//! else: the default build needs no Lean toolchain and links nothing but Rust.
+//! It gives the crate the release of the Rust compiler that compiles it
+//! (`DOGWOOD_RUSTC_RELEASE`, from `$RUSTC --version`, or `unknown` when it cannot
+//! read it), which the tests of the crate's escaping read (in `src/escape.rs` and
+//! `src/identity.rs`).
+//!
+//! Without the `lean-frontend` feature it also prints `cargo:lean=0` and does
+//! nothing else: the default build needs no Lean toolchain and links nothing but
+//! Rust.
 //!
 //! With `lean-frontend` it links the Lean frontend, one static archive
 //! `libdogwood_lean_frontend.a` holding the C shim (`src/lean_frontend/shim.c`),
@@ -13,28 +19,28 @@
 //! and every module it imports, from cedar-lean and Batteries too, except
 //! Batteries' tactics, linters and other extensions of the elaborator, which the
 //! library leaves out: see `frontendFfi` in `dogwood-lean/lakefile.lean`), Lean's
-//! own `Init` and `Std` libraries whole, the parts of Lean's `Lean` library and of
-//! the Lean kernel (`libleancpp.a`) they reach, the Lean runtime (`libleanrt.a`),
-//! and the runtime's static dependencies. The archive is the process's one Lean
+//! own `Init` and `Std` libraries whole, the parts of Lean's `Lean` library, of
+//! the Lean kernel (`libleancpp.a`) and of the SAT solver CaDiCaL
+//! (`libcadical.a`) they reach, the Lean runtime (`libleanrt.a`), and the
+//! runtime's static dependencies. The archive is the process's one Lean
 //! runtime: a dependent crate that links Lean modules of its own links them
 //! against it (see "Link metadata" below). The archive comes from one of two
 //! places: prebuilt, or built from the Lean sources.
 //!
 //! **The manifest.** An archive sits next to its manifest,
 //! `libdogwood_lean_frontend.link`, which records the SHA-256 digest of the
-//! sources it was built from (`source-sha256`: the Lean project's inputs and the
-//! shim, see `source_hash`), the SHA-256 digest of the archive file
+//! sources it was built from (`source-sha256`: the Lean project's inputs and
+//! the shim, see `source_hash`), the SHA-256 digest of the archive file
 //! (`archive-sha256`), the SHA-256 digest of the crate's side of the bridge
-//! (`bridge-sha256`: this script and `src/lean_frontend/`), the Lean version, the
-//! shared libraries the archive needs, the built Lean packages (relative to the
-//! manifest), the SHA-256 digest of their files (`packages-sha256`), and the Rust
-//! release of the Unicode tables the Lean frontend escapes strings with
-//! (`tables-rust-version`). A build
-//! from source leaves the archive, its manifest, the built Lean packages
-//! (`dogwood-lean/`) and the list of their files (`libdogwood_lean_frontend.files`,
-//! relative to the manifest) in its `$OUT_DIR`, which is itself a prebuilt
-//! directory: a packaging step publishes the archive, the manifest and the listed
-//! files.
+//! (`bridge-sha256`: this script, `src/lean_frontend/`, and the Unicode tables
+//! in `src/escape/`, which the archive's escaping must share), the Lean
+//! version, the shared libraries the archive needs, the built Lean packages
+//! (relative to the manifest), and the SHA-256 digest of their files
+//! (`packages-sha256`). A build from source leaves the archive, its manifest,
+//! the built Lean packages (`dogwood-lean/`) and the list of their files
+//! (`libdogwood_lean_frontend.files`, relative to the manifest) in its
+//! `$OUT_DIR`, which is itself a prebuilt directory: a packaging step publishes
+//! the archive, the manifest and the listed files.
 //!
 //! **Prebuilt.** A prebuilt archive is used when its manifest checks out: its Lean
 //! version is this crate's, the archive file's digest is the manifest's, and,
@@ -61,7 +67,7 @@
 //! is set; it needs the Lean sources):
 //! 1. The Lean sources are `$DOGWOOD_LEAN_SOURCE`, else `../dogwood-lean` next to
 //!    this crate (a checkout of the repository).
-//! 2. Locate a Lean 4.34.0 toolchain: `$LEAN_SYSROOT`, else `lean --print-prefix`
+//! 2. Locate a Lean 4.36.0 toolchain: `$LEAN_SYSROOT`, else `lean --print-prefix`
 //!    run in the Lean project (so that elan honours its `lean-toolchain`). Its
 //!    headers are in `include/`, or `stage1/include/` (a toolchain installed from
 //!    its build tree).
@@ -81,12 +87,12 @@
 //!    each other, and rustc cannot express a linker group, but a linker resolves
 //!    references inside one archive by rescanning it. On Linux the shim, the
 //!    frontend's library, `libInit.a`, `libStd.a` and `libleanrt.a`, whole, and
-//!    the members of `libLean.a`, `libleancpp.a` and the extra archives they reach
-//!    are first linked into one relocatable object (`cc -r`) without debug
-//!    sections, which halves the archive (and the rlib that bundles it): most of
-//!    `libLean.a` is Lean's elaborator, which the frontend does not run. (Debug
-//!    sections are left out because a newer assembler writes them compressed in a
-//!    form an older linker cannot read.)
+//!    the members of `libLean.a`, `libleancpp.a`, `libcadical.a` and the extra
+//!    archives they reach are first linked into one relocatable object (`cc -r`)
+//!    without debug sections, which halves the archive (and the rlib that bundles
+//!    it): most of `libLean.a` is Lean's elaborator, which the frontend does not
+//!    run. (Debug sections are left out because a newer assembler writes them
+//!    compressed in a form an older linker cannot read.)
 //!
 //! Lean's generated C is compiled by `$LEAN_CC` if set, else by the compiler the
 //! `cc` crate selects (`$CC`, else the platform default), and archived by
@@ -110,20 +116,11 @@
 //! In the first two cases the archive needs nothing at run time beyond libc,
 //! `libpthread`, `libdl`, `librt` and `libm`.
 //!
-//! **The Unicode tables.** The Lean frontend prints strings, ids and patterns as Rust's
-//! `escape_debug` does, with the Unicode tables of one Rust release
-//! (`dogwood-lean/Dogwood/Frontend/UnicodeTables.lean`, from
-//! `dogwood-lean/scripts/gen_unicode_tables.py`). The script compares that release (the Lean
-//! sources', else the manifest's) with the compiler's (`$RUSTC --version`) and prints a
-//! `cargo:warning` when they differ, saying how to regenerate the tables; it gives both to
-//! the crate (`DOGWOOD_LEAN_TABLES_RUST`, `DOGWOOD_LEAN_RUSTC`), whose test of the tables
-//! names them when it fails.
-//!
 //! **Link metadata.** With the feature, the script prints, for a dependent's
 //! build script (`DEP_DOGWOOD_LEAN_<KEY>`):
 //! * `lean=1` (`lean=0` without the feature, and nothing else);
 //! * `LEAN_VERSION`: the Lean version the library's `.olean` files were built
-//!   with, `4.34.0`;
+//!   with, `4.36.0`;
 //! * `SOURCE_SHA256`: the digest of the Lean sources and the shim the archive was
 //!   built from (the manifest's source digest). C code compiled against one set
 //!   of `.olean` files calls that set's symbols, so a dependent's archive must
@@ -155,6 +152,10 @@
 //! `Batteries.Classes.SatisfiesM`), in code nothing reaches.
 
 fn main() {
+    println!(
+        "cargo:rustc-env=DOGWOOD_RUSTC_RELEASE={}",
+        rustc_release().as_deref().unwrap_or("unknown")
+    );
     #[cfg(feature = "lean-frontend")]
     lean::link();
     #[cfg(not(feature = "lean-frontend"))]
@@ -162,6 +163,18 @@ fn main() {
         println!("cargo:rerun-if-changed=build.rs");
         println!("cargo:lean=0");
     }
+}
+
+/// The release of the Rust compiler compiling this crate (`$RUSTC --version`).
+fn rustc_release() -> Option<String> {
+    let out = std::process::Command::new(std::env::var_os("RUSTC")?)
+        .arg("--version")
+        .output()
+        .ok()?;
+    String::from_utf8_lossy(&out.stdout)
+        .split_whitespace()
+        .nth(1)
+        .map(str::to_owned)
 }
 
 #[cfg(feature = "lean-frontend")]
@@ -190,7 +203,7 @@ mod lean {
     const VENDOR_MANIFEST: &str = "vendor/MANIFEST";
 
     /// The Lean version the project pins (`dogwood-lean/lean-toolchain`).
-    const LEAN_VERSION: &str = "4.34.0";
+    const LEAN_VERSION: &str = "4.36.0";
 
     /// The Lake package of the Lean project (`package DogwoodSpec` in its lakefile).
     const ROOT_PACKAGE: &str = "DogwoodSpec";
@@ -205,8 +218,9 @@ mod lean {
     const SHIM: &str = "src/lean_frontend/shim.c";
 
     /// The crate's side of the bridge, relative to the crate: what the archive's
-    /// entry points are called through, and how the archive is built and linked.
-    const BRIDGE: &[&str] = &["build.rs", "src/lean_frontend"];
+    /// entry points are called through, how the archive is built and linked, and
+    /// the Unicode tables that the crate's escaping and the archive's share.
+    const BRIDGE: &[&str] = &["build.rs", "src/lean_frontend", "src/escape"];
 
     /// The archive this script links, its manifest, and the list of the built
     /// packages' files.
@@ -223,8 +237,10 @@ mod lean {
     /// the frontend reaches.
     const WHOLE_LEAN_LIBS: &[&str] = &["libInit.a", "libStd.a", "libleanrt.a"];
 
-    /// The Lean libraries of the toolchain the archive holds the reached parts of.
-    const REACHED_LEAN_LIBS: &[&str] = &["libleancpp.a", "libLean.a"];
+    /// The Lean libraries of the toolchain the archive holds the reached parts of. The
+    /// runtime calls CaDiCaL (`libcadical.a`, a C++ library in the toolchain's
+    /// `lib/lean/`).
+    const REACHED_LEAN_LIBS: &[&str] = &["libleancpp.a", "libLean.a", "libcadical.a"];
 
     /// Shared libraries every build of the archive needs on Linux.
     const BASE_DYLIBS: &[&str] = &["pthread", "dl", "rt", "m"];
@@ -318,7 +334,6 @@ mod lean {
                         dylibs: built.dylibs.clone(),
                         packages: built.packages.clone(),
                         packages_digest,
-                        tables_rust: tables_rust_version(&source).unwrap_or_default(),
                     }),
                 )
                 .expect("write the archive's manifest");
@@ -327,7 +342,6 @@ mod lean {
         };
         let manifest = read_manifest(&dir.join(MANIFEST));
         let hash = manifest.source.clone();
-        check_tables(present.then_some(source.as_path()), &manifest);
 
         // Linked under a name that holds the source digest, so that no other archive of
         // the same name on the linker's search path is taken for this one.
@@ -404,67 +418,6 @@ mod lean {
         env::split_paths(&env::var_os(var).unwrap_or_default())
             .filter(|d| !d.as_os_str().is_empty())
             .collect()
-    }
-
-    // ── The Unicode tables and the compiler ────────────────────────────
-
-    /// The Lean frontend's Unicode tables, relative to the Lean project.
-    const TABLES: &str = "Dogwood/Frontend/UnicodeTables.lean";
-
-    /// The Rust release the Lean frontend's Unicode tables come from (`rustVersion` of
-    /// [`TABLES`]), when the Lean sources are at `source`.
-    fn tables_rust_version(source: &Path) -> Option<String> {
-        let text = fs::read_to_string(source.join(TABLES)).ok()?;
-        let key = "def rustVersion : String := \"";
-        let at = text.find(key)? + key.len();
-        Some(text[at..].split('"').next()?.to_owned())
-    }
-
-    /// The release of the Rust compiler compiling this crate (`$RUSTC --version`).
-    fn rustc_version() -> Option<String> {
-        let out = Command::new(env::var_os("RUSTC")?)
-            .arg("--version")
-            .output()
-            .ok()?;
-        String::from_utf8_lossy(&out.stdout)
-            .split_whitespace()
-            .nth(1)
-            .map(str::to_owned)
-    }
-
-    /// Compare the Rust release of the Lean frontend's Unicode tables (the Lean sources', else
-    /// the manifest's) with the compiler's, and warn when they differ: the Lean frontend prints
-    /// strings, ids and patterns as Rust's `escape_debug` does with those tables, and where the
-    /// compiler's `escape_debug` differs, the two frontends print a string differently, and give
-    /// its rule other revisions. Both versions reach the crate (`DOGWOOD_LEAN_TABLES_RUST`,
-    /// `DOGWOOD_LEAN_RUSTC`), whose test of the tables names them when it fails.
-    fn check_tables(source: Option<&Path>, manifest: &Manifest) {
-        let tables = source
-            .and_then(tables_rust_version)
-            .or_else(|| Some(manifest.tables_rust.clone()).filter(|v| !v.is_empty()));
-        let rustc = rustc_version();
-        println!(
-            "cargo:rustc-env=DOGWOOD_LEAN_TABLES_RUST={}",
-            tables.as_deref().unwrap_or("unknown")
-        );
-        println!(
-            "cargo:rustc-env=DOGWOOD_LEAN_RUSTC={}",
-            rustc.as_deref().unwrap_or("unknown")
-        );
-        match (tables, rustc) {
-            (Some(t), Some(r)) if t == r => {}
-            (t, r) => println!(
-                "cargo:warning=the Lean frontend escapes strings with the Unicode tables of Rust \
-                 {}, and this crate is compiled with Rust {}: where the two releases' \
-                 `escape_debug` differ, the Lean and Rust frontends print a string differently, \
-                 and give its rule other revisions. Regenerate the tables for this compiler: set \
-                 RUST_VERSION in dogwood-lean/scripts/gen_unicode_tables.py to its release, and \
-                 run `scripts/gen_unicode_tables.py --verify` in dogwood-lean/ with its rustc on \
-                 PATH.",
-                t.as_deref().unwrap_or("(not recorded)"),
-                r.as_deref().unwrap_or("(unknown)"),
-            ),
-        }
     }
 
     // ── Prebuilt ────────────────────────────────────────────────────────
@@ -647,9 +600,6 @@ mod lean {
         packages: Vec<(String, PathBuf)>,
         /// The SHA-256 digest of the packages' files (`package_files`, `files_hash`).
         packages_digest: String,
-        /// The Rust release of the Unicode tables the Lean frontend escapes strings with
-        /// (`tables_rust_version`).
-        tables_rust: String,
     }
 
     fn read_manifest(path: &Path) -> Manifest {
@@ -663,7 +613,6 @@ mod lean {
             dylibs: Vec::new(),
             packages: Vec::new(),
             packages_digest: String::new(),
-            tables_rust: String::new(),
         };
         for line in text.lines() {
             match line.split_once(' ') {
@@ -671,7 +620,6 @@ mod lean {
                 Some(("archive-sha256", h)) => m.archive = h.to_owned(),
                 Some(("bridge-sha256", h)) => m.bridge = h.to_owned(),
                 Some(("packages-sha256", h)) => m.packages_digest = h.to_owned(),
-                Some(("tables-rust-version", v)) => m.tables_rust = v.to_owned(),
                 Some(("lean-version", v)) => m.lean_version = v.to_owned(),
                 Some(("dylib", l)) => m.dylibs.push(l.to_owned()),
                 Some(("package", p)) => {
@@ -694,7 +642,6 @@ mod lean {
             s.push_str(&format!("package {name} {}\n", rel.display()));
         }
         s.push_str(&format!("packages-sha256 {}\n", m.packages_digest));
-        s.push_str(&format!("tables-rust-version {}\n", m.tables_rust));
         for l in &m.dylibs {
             s.push_str(&format!("dylib {l}\n"));
         }
@@ -1364,7 +1311,7 @@ mod lean {
         }
     }
 
-    /// Fail unless the toolchain is Lean 4.34.0: as `bin/lean --version` reports it, or
+    /// Fail unless the toolchain is Lean 4.36.0: as `bin/lean --version` reports it, or
     /// `lake --version` (`lake` may be a script that sets the library path a toolchain's
     /// binaries need, which `bin/lean` alone may not find).
     fn check_version(prefix: &Path, lake: &OsString) {

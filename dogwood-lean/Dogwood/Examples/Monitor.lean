@@ -41,7 +41,8 @@ def policySet (w : Window) : PolicySet := onePolicy alert (recentLogin w) schema
 
 theorem policySet_valid : (policySet ⟨1, .hours⟩).Valid :=
   onePolicy_valid (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel)
+    (by rw [Dogwood.Thm.leafFindings_eq_isSafeB]; decide +kernel)
 
 theorem universalPins_schema : schema.universalPins = [callerPin] := by decide
 

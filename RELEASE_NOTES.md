@@ -2,6 +2,238 @@
 
 Release notes for the Dogwood policy language reference interpreter.
 
+## [1.3.0] (2026-12-28)
+
+### Summary
+
+This release introduces ordered comparison between two `decimal`s in temporal
+conditions. It adds `LoweredPolicySet::temporal_leaf_descriptors`, which
+returns every temporal leaf of a policy set for an evaluator that receives all
+the leaves on every request. 1.3.0 also includes performance improvements. On
+large MCP-generated schemas, `dogwood validate` and `dogwood lower` run up to
+23 times faster. With the Lean frontend, lowering and validation of 2,048
+policies run 67 times faster (see
+[faster lowering and validation](#faster-lowering-and-validation)).
+
+This release requires Cedar 4.16.0. A build of the `lean-frontend` feature
+requires Lean 4.36.0, or a prebuilt archive built for 1.3.0. A rule's revision
+(the hash of its canonical lowered text) is the same in the two frontends and
+under every Rust compiler. If 1.2.1 used the Lean frontend or a Rust release
+earlier than 1.100, rules that contain some characters get new revisions (see
+Breaking changes). All comparisons in this section are with 1.2.1.
+
+### Highlights
+
+#### Decimal ordering
+
+A temporal condition can compare two `decimal`s with `<`, `<=`, `>` and `>=`.
+The two compare by value, as Cedar's `lessThan` compares them, so
+`decimal("9.5") < decimal("10.25")` is true. This rule forbids a refund of
+more than the total of its order, when the same agent placed that order in the
+last 24 hours.
+
+```text
+@id("refund_at_most_order_total")
+forbid (principal, action == Shop::Action::"Refund", resource)
+when temporal {
+    exists (total: decimal). (
+        formerly within 24h Shop::Action::"Order"::request{
+            input.orderId: context.input.orderId, input.total: total
+        }
+        && context.input.amount > total
+    )
+};
+```
+
+Like Cedar, validation rejects an ordering of a `Long` against a `decimal`.
+Write a constant that you compare with a decimal as a decimal literal, such
+as `decimal("100.0")`, not `100`. In the Cedar part of a rule, order two
+decimals with the decimal methods, such as `.lessThan(…)`. Cedar's `<` does
+not accept decimals. See
+[comparisons](dogwood-docs/guide/04-temporal-expressions.md#comparisons), and
+the example bundles `refund_at_most_order_total` and
+`refund_at_most_last_charge` in `dogwood-docs/examples`.
+
+#### Faster lowering and validation
+
+Against a schema with many actions, such as a schema that `dogwood schema mcp`
+generates, lowering and validation take less time with the two frontends.
+With the Lean frontend, they also take less time on large policy sets. The
+`dogwood` CLI uses the Rust frontend.
+
+| Operation | Input | 1.2.1 | 1.3.0 | Speedup |
+|---|---|---|---|---|
+| `dogwood validate` | 1 policy, 3,200 tools | 5.94 s | 0.26 s | 23 times |
+| `dogwood lower` | 1 policy, 3,200 tools | 5.95 s | 0.27 s | 22 times |
+| Rust frontend, library calls | 1 policy, 3,200 tools | 5.75 s | 0.23 s | 25 times |
+| Lean frontend, library calls | 1 policy, 100 tools | 2.57 s | 37 ms | 69 times |
+| Lean frontend, library calls | 1 policy, 3,200 tools | > 600 s | 1.18 s | > 500 times |
+| Lean frontend, library calls | 2,048 policies, 2 tools | 57.6 s | 0.86 s | 67 times |
+| Rust frontend, library calls | 2,048 policies, 2 tools | 288 ms | 282 ms | no change |
+
+The speedup grows with the size of the schema. `dogwood validate` runs 3.8
+times faster at 100 tools, 9.2 times at 800 tools and 23 times at 3,200
+tools.
+
+Each tool has two string inputs and a boolean output, and each policy has one
+temporal condition. A library time is the time of the calls that parse, lower
+and validate, without the process start-up and the file reads. Each time is
+the median of 7 to 15 runs on an AWS EC2 c7i.8xlarge instance (Intel Xeon
+Platinum 8488C, 32 vCPUs) with no other workload, one run at a time, with the
+two releases on the same inputs. In each row, the slowest run of a release
+took at most 1.09 times as long as its fastest. The "> 600 s" is one run that
+did not finish within 600 s.
+[Performance](#performance) lists the changes.
+
+### Added
+
+- **A temporal condition orders two `decimal`s with `<`, `<=`, `>` and `>=`,
+  by value.** See [decimal ordering](#decimal-ordering).
+- **`LoweredPolicySet::temporal_leaf_descriptors` returns a
+  `TemporalLeafDescriptor` for every temporal leaf of a lowered set, in rule
+  order and then leaf order.** It has no action argument, so an evaluator
+  that receives all the leaves on every request gets the same descriptors for
+  each request. Each descriptor has the action scope that its rule declares.
+  A rule over an action list keeps the list, where `temporal_slice` narrows
+  the scope to one action. The condition text of each descriptor is
+  the text that `temporal_slice` gives for the leaf.
+- **`Value::order` orders two integers, or two decimals by value.** It returns
+  `None` for any other pair, and for a decimal that Cedar rejects.
+- **The `corpus` feature has eleven new temporal cases, 1216 to 1226, that
+  order two decimals.** An engine that compares two decimals as text, and not
+  by value as Cedar's `lessThan` does, fails each of them.
+- **In an action schema, a list of entity types, a list of an action's
+  parents and a list of an enum's choices can end with a comma.** For
+  example, `principal: [User, Group,]` and `enum ["red", "blue",]`. Cedar
+  4.16 allows it, and 1.2.1 rejected such a schema.
+- **An action schema can declare an `external` entity type with an enumerated
+  entity type among its ancestors.** Cedar 4.16 allows it, and 1.2.1 rejected
+  such a schema. Validation still rejects a rule against it, because the
+  schema is incomplete.
+
+### Breaking changes
+
+- **Dogwood requires exactly Cedar 4.16.0 (`cedar-policy` and
+  `cedar-policy-core`).** 1.2.1 required 4.14.0. The `mcp-schema` feature
+  requires `cedar-policy-mcp-schema-generator = "=0.9.0"` and
+  `mcp-tools-sdk = "=0.6.0"`, where 1.2.1 required `=0.7.0` and `=0.5.0`.
+  Version 0.9.0 requires Cedar 4.16.0.
+- **A build of the `lean-frontend` feature without a prebuilt archive requires
+  Lean 4.36.0.** 1.2.1 required Lean 4.34.0. The build script does not use a
+  prebuilt archive built with Lean 4.34.0, and the build fails if
+  `DOGWOOD_LEAN_PREBUILT` names one. The formal specification in
+  `dogwood-lean/` also requires Lean 4.36.0. The specification and the Lean
+  frontend build against cedar-lean `v4.16.0` and Batteries `v4.36.0`, where
+  1.2.1 used `v4.14.0` and `v4.34.0`. See
+  [the Lean frontend](dogwood-language/README.md#the-lean-frontend-feature-lean-frontend).
+- **In a policy set that you do not validate, an ordering of two decimals
+  compares them by value.** In 1.2.1, such an ordering was false.
+- **The two frontends write strings, ids, attribute names, patterns and
+  provider arguments with the escapes of Rust 1.100.1, whatever Rust release
+  builds the crate.** They do so in the text that a rule's revision hashes
+  (see
+  [stable policy identity](dogwood-docs/guide/07-api-and-workflow.md#stable-policy-identity-ids-revisions-versions-opt-in))
+  and in Dogwood's own messages. The Cedar policies of `as_cedar()` and the
+  schema of `cedar_schema_str()`, which `dogwood lower` prints, keep the
+  escapes of the compiler.
+- **Some rules get new revisions, and the policy sets that contain them get
+  new version hashes (`LoweredPolicySet::version_hash`).** The 1.2.1 Rust
+  frontend used the escapes of the compiler, and the 1.2.1 Lean frontend used
+  those of Rust 1.98.1. A rule gets a new revision if it contains a character
+  that 1.2.1 escaped differently from Rust 1.100.1. With Rust 1.99.1, the
+  character is a grapheme extender (such as a combining accent) after another
+  character, or a printable character that Unicode 18.0.0 adds. With Rust
+  1.98.1, and in the Lean frontend, the character can also be U+FF9E or U+FF9F
+  at the start of a string. The 1.2.1 Lean frontend also wrote some escaped
+  characters in a provider output field's name differently.
+
+### Fixed
+
+- **A `def temporal` body that is only `tp(?t)`, or `(tp(?t))`, is the `tp`
+  condition.** 1.2.1 read it as a call to a macro named `tp`, and rejected it
+  as macro-in-macro.
+- **A `def temporal` macro call accepts a `decimal("…")` literal as an
+  argument.** 1.2.1 read the literal as a call to a macro named `decimal`, and
+  rejected it as an unknown macro.
+
+#### Performance
+
+- **The Lean frontend lowers a policy set in time linear in its number of
+  policies.** In 1.2.1, the Lean frontend took time quadratic in the number of
+  policies to compute the version hash and to lower the rules. The merge of
+  the policy sets that `lower_many` lowers together also took time quadratic
+  in the number of policies.
+- **With the Lean frontend, lowering and validation against a schema with
+  many actions take less time.** 1.2.1's Lean frontend took time at least
+  quadratic in the number of actions to read the schema, and to lower and
+  validate against it. A schema that `dogwood schema mcp` generates has one
+  action for each tool.
+- **The Rust frontend lowers a policy set in less time against a schema whose
+  action contexts refer to many common types.** `dogwood schema mcp`
+  generates such a schema, with a common type for the input and the output of
+  each tool. In 1.2.1, lowering took time quadratic in the number of tools of
+  such a schema.
+- **The specification's validity check, which
+  `dogwood-lean/conformance/run.sh` runs, takes less time on long `&&` chains
+  and on schemas with many actions.** It decides whether every quantified
+  variable of a temporal condition is
+  [range-restricted](dogwood-docs/guide/04-temporal-expressions.md#writing-temporal-expressions-that-are-accepted)
+  in time O(n log n) in the size of the condition. In 1.2.1, this decision
+  took time factorial in the length of a `&&` chain, and Cedar validation took
+  time quadratic in the number of actions.
+- **The specification's evaluator searches the history newest first in
+  `formerly`, `previous` and `since`.** 1.2.1 searched from the oldest event.
+  The search takes less time when the history is much longer than the window.
+  It takes more time when the window covers most of the history and the only
+  match is the oldest event in the window. `dogwood-lean/conformance/run.sh`
+  replays each trace with this evaluator.
+
+### Upgrade notes
+
+- Allow Cedar 4.16.0 in your own Cedar requirements. If you use the
+  `mcp-schema` feature, also allow `cedar-policy-mcp-schema-generator` 0.9.0
+  and `mcp-tools-sdk` 0.6.0.
+- Move every dependent in a dependency graph to 1.3 together. Cargo builds all
+  of them against one 1.x release of `dogwood-language`.
+- Replace a prebuilt Lean frontend archive built for 1.2.1 with one built for
+  1.3.0. To build the `lean-frontend` feature without a prebuilt archive, or to
+  build the formal specification, install Lean 4.36.0.
+- In a custom `TemporalEngine`, or other code that evaluates temporal
+  conditions itself, order decimals by value, as Cedar's `lessThan` does. To
+  test the code, run it on the `corpus` cases 1216 to 1226.
+- If 1.2.1 used the Lean frontend or a Rust release earlier than 1.100, expect
+  new revisions for some rules. Breaking changes shows which characters cause
+  them. Expect new version hashes for the policy sets that contain such
+  rules. A new revision of such a rule does not mean that the rule changed.
+
+## [1.2.1] (2026-12-03)
+
+### Summary
+
+This patch release reads a record `{__extn: {fn: "ipaddr", arg: "…"}}` as an
+ordinary record, and trace text such as `datetime("2024-01-01", "x")` as a
+string, not as Cedar extension values. It also adds a guide article on what
+the formal semantics of Dogwood proves. All comparisons in this section are
+with 1.2.0.
+
+### Fixed
+
+- **A record `{__extn: {fn: "ipaddr", arg: "…"}}`, which names the Cedar type
+  `ipaddr` in place of its constructor `ip`, is an ordinary record.** 1.2.0
+  read it as an IP address. Cedar's JSON has no `ipaddr` function.
+- **In a trace, `datetime("…")`, `duration("…")`, `ip("…")` and
+  `decimal("…")` are extension values only when the argument is exactly one
+  string literal.** A call whose argument only starts and ends with a quote,
+  such as `datetime("2024-01-01", "x")`, is a string with the same text. 1.2.0
+  read it as an extension value with a malformed argument, which made the
+  request nonconforming.
+
+### Documentation
+
+- **The guide has an article about the formal semantics of Dogwood 1.2.** See
+  [what Dogwood 1.2's formal semantics proves about your
+  policies](dogwood-docs/guide/articles/formal-semantics.md).
+
 ## [1.2.0] (2026-11-18)
 
 ### Summary

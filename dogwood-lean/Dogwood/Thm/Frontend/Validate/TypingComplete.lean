@@ -65,7 +65,7 @@ theorem descend_of_pathType {present : Path → Bool} :
       rw [hq] at h
       simp only at h ⊢
       by_cases hr : (q.isRequired || present (pre ++ [a])) = true
-      · rw [if_pos hr] at h
+      · rw [ite_eq_left hr] at h
         cases p with
         | nil => simp only at h; cases h; simp [descend]
         | cons b p =>
@@ -74,7 +74,7 @@ theorem descend_of_pathType {present : Path → Bool} :
             rw [hT] at h
             exact descend_of_pathType (b :: p) R' _ ty h
           | _ => rw [hT] at h; simp at h
-      · rw [if_neg hr] at h; cases h
+      · rw [ite_eq_right hr] at h; cases h
 
 /-- `resolve_one`'s descent follows `descend`. -/
 theorem go_of_descend : ∀ (T : CedarType) (rest : List String) (ty : CedarType),
@@ -100,7 +100,7 @@ theorem resolveContextPath_of_type {present : Path → Bool} {R R' : RecordType}
   rw [pathType?_congr hf] at hty
   have hd := descend_of_pathType _ _ _ _ hty
   simp only [descend] at hd
-  simp only [resolveContextPath, hh, Bool.false_eq_true, if_false]
+  simp only [resolveContextPath, hh, Bool.false_eq_true, ite_false]
   cases hq : R'.find? h with
   | none => rw [hq] at hd; cases hd
   | some q => rw [hq] at hd; exact hd
@@ -132,13 +132,13 @@ theorem unguarded_none {present guarded : Path → Bool}
       rw [hq] at h
       simp only at h ⊢
       by_cases hr : (q.isRequired || present (pre ++ [a])) = true
-      · rw [if_pos hr] at h
+      · rw [ite_eq_left hr] at h
         have hnot : (!q.isRequired && !guarded (pre ++ [a])) = false := by
           cases hq' : q.isRequired
           · rw [hq', Bool.false_or] at hr; simp [hpg _ hr]
           · simp
         rw [hnot]
-        simp only [Bool.false_eq_true, if_false]
+        simp only [Bool.false_eq_true, ite_false]
         cases p with
         | nil => rfl
         | cons b p =>
@@ -147,7 +147,7 @@ theorem unguarded_none {present guarded : Path → Bool}
             rw [hT] at h
             exact unguarded_none hpg (b :: p) R' _ ty h
           | _ => rfl
-      · rw [if_neg hr] at h; cases h
+      · rw [ite_eq_right hr] at h; cases h
 
 /-- A path the specification types with no guard has every attribute along it required. -/
 theorem required_of_pathType {present : Path → Bool} (hp : ∀ q, present q = false) :
@@ -164,7 +164,7 @@ theorem required_of_pathType {present : Path → Bool} (hp : ∀ q, present q = 
       cases q with
       | optional t => simp [Cedar.Validation.Qualified.isRequired, hp] at h
       | required t =>
-        simp only [Cedar.Validation.Qualified.isRequired, Bool.true_or, if_true,
+        simp only [Cedar.Validation.Qualified.isRequired, Bool.true_or, ite_true,
           Cedar.Validation.Qualified.getType] at h
         exact h
   | a :: b :: p, R, pre, ty, h => by
@@ -177,7 +177,7 @@ theorem required_of_pathType {present : Path → Bool} (hp : ∀ q, present q = 
       cases q with
       | optional t => simp [Cedar.Validation.Qualified.isRequired, hp] at h
       | required t =>
-        simp only [Cedar.Validation.Qualified.isRequired, Bool.true_or, if_true,
+        simp only [Cedar.Validation.Qualified.isRequired, Bool.true_or, ite_true,
           Cedar.Validation.Qualified.getType] at h
         cases t with
         | record R' => exact required_of_pathType hp (b :: p) R' _ ty h
@@ -416,9 +416,11 @@ theorem AllTyped.cmp {op : CmpOp} {l r : Term} (h : AllTyped C Γ (.cmp op l r))
   · cases hw with
     | eq _ hl _ _ => exact ⟨C', _, hv, hl⟩
     | ord _ hl _ => exact ⟨C', _, hv, hl⟩
+    | ordDecimal _ hl _ => exact ⟨C', _, hv, hl⟩
   · cases hw with
     | eq _ _ hr _ => exact ⟨C', _, hv, hr⟩
     | ord _ _ hr => exact ⟨C', _, hv, hr⟩
+    | ordDecimal _ _ hr => exact ⟨C', _, hv, hr⟩
 
 theorem AllTypedT.arith {op : ArithOp} {l r : Term} (h : AllTypedT C Γ (.arith op l r)) :
     AllTypedT C Γ l ∧ AllTypedT C Γ r := by
@@ -723,6 +725,8 @@ theorem eventNames_none (hv : ViewExact C' C e) :
       simp [eventNamesF, eventNamesT_none hv l Γ _ hl, eventNamesT_none hv r Γ _ hr]
     | ord _ hl hr =>
       simp [eventNamesF, eventNamesT_none hv l Γ _ hl, eventNamesT_none hv r Γ _ hr]
+    | ordDecimal _ hl hr =>
+      simp [eventNamesF, eventNamesT_none hv l Γ _ hl, eventNamesT_none hv r Γ _ hr]
   | .tp _, _, _ => rfl
 
 theorem eventNamesT_none (hv : ViewExact C' C e) :
@@ -761,7 +765,7 @@ theorem windowProblem_none {C' : TypingCtx} {w : Window} (hm : C'.maxWindow = C.
   simp only [Window.withinCap, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨h1, h2⟩, h3⟩ := h
   simp only [windowProblem]
-  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
 
 theorem windowsAt_nil (henv : C.envs ≠ []) {n : Formula} (h : AllTyped C Γ n) :
     windowsAt C n = [] := by
@@ -787,6 +791,7 @@ theorem wildcardAt_nil (henv : C.envs ≠ []) {n : Formula} (h : AllTyped C Γ n
   cases hw with
   | eq _ hl hr _ => exact key (not_wildcard hl) (not_wildcard hr)
   | ord _ hl hr => exact key (not_wildcard hl) (not_wildcard hr)
+  | ordDecimal _ hl hr => exact key (not_wildcard hl) (not_wildcard hr)
   | _ => rfl
 
 theorem acts_action {S : Schema} (hap : actionsApart S = true) {uid : EntityUID}
@@ -825,7 +830,7 @@ theorem entityProblem_none {S : Schema} {declared : EntityType → Option (List 
     simp only [Cedar.Validation.EntitySchema.isValidEntityUID] at h
     have ha' : (uid.ty.id == "Action") = false := by simpa using ha
     rw [ha']
-    simp only [Bool.false_eq_true, if_false]
+    simp only [Bool.false_eq_true, ite_false]
     split at h
     · rename_i entry hf
       rw [hf]
@@ -896,7 +901,7 @@ theorem scopePathProblem_none {S : Schema} {entry : ActionSchemaEntry} {ro : Roo
     · by_cases hn :
           (admittedTypes S entry ro narrow).any (fun ety => (entityAttrs? S ety).isNone) = true
       · simp [resolveScopePath, he, hn]
-      · simp only [resolveScopePath, he, hn, Bool.false_eq_true, if_false]
+      · simp only [resolveScopePath, he, hn, Bool.false_eq_true, ite_false]
         generalize hfail : (List.filterMap _ _).mergeSort _ = failed
         have hnil : failed = [] := by
           rw [← hfail, List.filterMap_eq_nil_iff.mpr]
@@ -1074,13 +1079,17 @@ theorem comparisonProblem_none (hv : ViewExact C' C e) (he : e ∈ C.envs) {Γ �
       cases hop : op.isOrder
       · rfl
       · exact absurd ((isOrder_iff op).mp hop) hno
-    simp only [hno', Bool.false_eq_true, if_false]
+    simp only [hno', Bool.false_eq_true, ite_false]
     rcases hc with rfl | ⟨hn, e₁, e₂, rfl, rfl⟩
     · simp
     · simp [hn]
   | ord ho hl hr =>
     simp only [comparisonProblem, termSort_of_typed hv he hl hrl, termSort_of_typed hv he hr hrr]
-    rw [if_pos ((isOrder_iff op).mpr ho)]
+    rw [ite_eq_left ((isOrder_iff op).mpr ho)]
+    simp
+  | ordDecimal ho hl hr =>
+    simp only [comparisonProblem, termSort_of_typed hv he hl hrl, termSort_of_typed hv he hr hrr]
+    rw [ite_eq_left ((isOrder_iff op).mpr ho)]
     simp
 
 theorem within_ne_timepoint {f : Dogwood.Spec.FieldTy} {τ : TType} (h : f.Within τ) :
@@ -1152,7 +1161,7 @@ theorem predArgs_nil (hv : ViewExact C' C e) (he : e ∈ C.envs) {Γ Δ : Bindin
     simp only [hu]
     cases hsp : isSpliced p
     · have hft : fieldType? C.schema ev p = some (some fd.ty) := by rw [hag.fields, hfd]; rfl
-      simp only [Bool.false_eq_true, if_false]
+      simp only [Bool.false_eq_true, ite_false]
       simp [hft, hts, fieldAccepts, (acceptsB_iff _ _).mpr hacc]
     · obtain ⟨t', hst, hty⟩ := hag.spliced p fd hsp hfd
       rw [hty] at hacc
@@ -1191,7 +1200,7 @@ theorem typesF_nil (hv : ViewExact C' C e) (he : e ∈ C.envs) :
     | exist hb h1 =>
       obtain ⟨hd, rfl⟩ := binder_of_sort hv.ets hb
       have hbt : bindersTyped C.schema [x] = true := by simp [bindersTyped, hd]
-      simp only [typesF, if_pos hbt]
+      simp only [typesF, ite_eq_left hbt]
       exact typesF_nil hv he φ _ h1 hr
   | .pred a k args, Γ, h, hr => by
     cases h with
@@ -1213,6 +1222,11 @@ theorem typesF_nil (hv : ViewExact C' C e) (he : e ∈ C.envs) :
         comparisonProblems, unsupported_none_of_typed hv he hl hr.1,
         unsupported_none_of_typed hv he hr' hr.2,
         typesT_nil hv he l Γ _ hl hr.1, typesT_nil hv he r Γ _ hr' hr.2]
+    | ordDecimal _ hl hr' =>
+      simp [typesF, operandArith_nil hv he hl hr.1, operandArith_nil hv he hr' hr.2, hcp,
+        comparisonProblems, unsupported_none_of_typed hv he hl hr.1,
+        unsupported_none_of_typed hv he hr' hr.2,
+        typesT_nil hv he l Γ _ hl hr.1, typesT_nil hv he r Γ _ hr' hr.2]
 
 theorem typesT_nil (hv : ViewExact C' C e) (he : e ∈ C.envs) :
     ∀ (t : Term) (Γ : Bindings) (τ : TType), Term.Typed C' Γ t τ →
@@ -1223,7 +1237,7 @@ theorem typesT_nil (hv : ViewExact C' C e) (he : e ∈ C.envs) :
       cases ha with
       | count hd hb =>
         obtain ⟨hnd, hdecl, rfl⟩ := domain_of_sorts hv.ets hd
-        simp only [typesT, typesA, if_pos (bindersTyped_of hnd hdecl)]
+        simp only [typesT, typesA, ite_eq_left (bindersTyped_of hnd hdecl)]
         simp only [noReservedHeadReadsT] at hr
         have := typesF_nil hv he body _ hb hr
         rwa [List.append_assoc] at this
@@ -1233,7 +1247,7 @@ theorem typesT_nil (hv : ViewExact C' C e) (he : e ∈ C.envs) :
       cases ha with
       | sum hd _ hb =>
         obtain ⟨hnd, hdecl, rfl⟩ := domain_of_sorts hv.ets hd
-        simp only [typesT, typesA, if_pos (bindersTyped_of hnd hdecl)]
+        simp only [typesT, typesA, ite_eq_left (bindersTyped_of hnd hdecl)]
         simp only [noReservedHeadReadsT] at hr
         have := typesF_nil hv he body _ hb hr
         rwa [List.append_assoc] at this
@@ -1372,7 +1386,7 @@ theorem pin_scope_sorts {uid : EntityUID} {entry : ActionSchemaEntry}
       Option.some.injEq] at hs
     subst hs
     exact ⟨hacc, by simp [TType.temporalSupported, Cedar.Validation.CedarType.temporalSupported]⟩
-  · rw [if_neg hte]
+  · rw [ite_eq_right hte]
     have htne : tail ≠ [] := fun h => hte (by simp [h])
     apply mapM_some_of
     intro ety hety
@@ -1519,12 +1533,12 @@ theorem forListAt_nil (henv : C.envs ≠ []) : ∀ {t : Term}, AllTypedT C Γ t 
     obtain ⟨hnd, -⟩ := h.countDom henv
     simp only [forListAt, eraseDups_eq_nil_iff, List.filterMap_eq_nil_iff]
     rintro ⟨n, i⟩ hni
-    simp only [not_mem_take_of_nodup hnd hni, Bool.false_eq_true, if_false]
+    simp only [not_mem_take_of_nodup hnd hni, Bool.false_eq_true, ite_false]
   | .agg (.sum s dom body), h => by
     obtain ⟨hnd, -⟩ := h.sumDom henv
     simp only [forListAt, eraseDups_eq_nil_iff, List.filterMap_eq_nil_iff]
     rintro ⟨n, i⟩ hni
-    simp only [not_mem_take_of_nodup hnd hni, Bool.false_eq_true, if_false]
+    simp only [not_mem_take_of_nodup hnd hni, Bool.false_eq_true, ite_false]
   | .arith op l r, h => by
     simp [forListAt, forListAt_nil henv h.arith.1, forListAt_nil henv h.arith.2]
   | .entity _, _ | .long _, _ | .decimal _, _ | .string _, _ | .bool _, _ | .context _, _
@@ -1577,7 +1591,7 @@ theorem scope_cons {sc : List Binder} {Γ : Bindings} {x : Binder}
   by_cases hxy : x.name = y
   · simp [hxy]
   · have : (x.name == y) = false := by simpa using hxy
-    rw [this, if_neg hxy]
+    rw [this, ite_eq_right hxy]
     exact hs y
 
 theorem scope_dom {sc : List Binder} {Γ : Bindings} {dom : List Binder}
@@ -1626,8 +1640,8 @@ theorem validity_nil (henv : C.envs ≠ []) (hpu : pinHeadsUnreserved C.events =
       cases hw with
       | exist hb _ => exact (binder_of_sort hv.ets hb).1
     have hbt : bindersTyped C.schema [x] = true := by simp [bindersTyped, hdx]
-    simp only [validityF, validityAt, binderTypeProblem, hdx, if_true, Option.toList_none,
-      List.nil_append, if_pos hbt]
+    simp only [validityF, validityAt, binderTypeProblem, hdx, ite_true, Option.toList_none,
+      List.nil_append, ite_eq_left hbt]
     exact validity_nil henv hpu φ _ (x :: sc) h.exist hr
       (fun b hb => by
         rcases List.mem_cons.mp hb with rfl | hb
@@ -1661,7 +1675,7 @@ theorem validityT_nil (henv : C.envs ≠ []) (hpu : pinHeadsUnreserved C.events 
   | .agg (.count dom body), Γ, sc, h, hr, hd, hs => by
     obtain ⟨hnd, hdecl⟩ := h.countDom henv
     simp only [noReservedHeadReadsT] at hr
-    simp only [validityT, validityA, if_pos (bindersTyped_of hnd hdecl)]
+    simp only [validityT, validityA, ite_eq_left (bindersTyped_of hnd hdecl)]
     exact validity_nil henv hpu body _ _ h.count hr
       (fun b hb => by
         rcases List.mem_append.mp hb with hb | hb
@@ -1670,7 +1684,7 @@ theorem validityT_nil (henv : C.envs ≠ []) (hpu : pinHeadsUnreserved C.events 
   | .agg (.sum s dom body), Γ, sc, h, hr, hd, hs => by
     obtain ⟨hnd, hdecl⟩ := h.sumDom henv
     simp only [noReservedHeadReadsT] at hr
-    simp only [validityT, validityA, if_pos (bindersTyped_of hnd hdecl)]
+    simp only [validityT, validityA, ite_eq_left (bindersTyped_of hnd hdecl)]
     exact validity_nil henv hpu body _ _ h.sum hr
       (fun b hb => by
         rcases List.mem_append.mp hb with hb | hb
@@ -1722,7 +1736,7 @@ theorem leaf_complete {C : LeafCtx} {φ : Formula} (hmon : φ.MonitorsTime) (hen
     | none => rfl
     | some H =>
       simp only
-      rw [if_neg (by have := hhor H hc; omega)]
+      rw [ite_eq_right (by have := hhor H hc; omega)]
   · rw [walkF_nil]
     intro n hn
     obtain ⟨Γ', hn', -⟩ := hnodes n hn

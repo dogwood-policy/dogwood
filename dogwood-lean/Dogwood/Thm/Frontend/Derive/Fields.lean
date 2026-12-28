@@ -296,7 +296,7 @@ theorem attrsToNodes_ordered {node : SchemaType → Nat → Except String (Deriv
       simp only [hn] at h
       exact attrsToNodes_ordered hnode rest p.2 _ r (insertKey_ordered hacc (hnode _ _ _ hn)) h
 
-theorem typeToNodeF_ordered {f : Fragment} : ∀ (fuel : Nat) (ty : SchemaType)
+theorem typeToNodeF_ordered {f : Decls} : ∀ (fuel : Nat) (ty : SchemaType)
     (home : Option String) (n : Nat) r, typeToNodeF f fuel ty home n = .ok r → NodeOrdered r.1
   | 0, _, _, _, _, h => by simp [typeToNodeF] at h
   | fuel + 1, ty, home, n, r, h => by
@@ -321,7 +321,7 @@ theorem typeToNodeF_ordered {f : Fragment} : ∀ (fuel : Nat) (ty : SchemaType)
             exact attrsToNodes_ordered (fun t n r h => typeToNodeF_ordered fuel t recNs n r h)
               attrs (n + 1) [] p (by simp [Ordered]) ha
 
-theorem contextSubrecord_ordered {f : Fragment} {a : ActionDef} {home : Option String}
+theorem contextSubrecord_ordered {f : Decls} {a : ActionDef} {home : Option String}
     {attr : String} {ms : List (String × DerivedFieldNode)}
     (h : contextSubrecord f a home attr = .ok ms) : Ordered ms := by
   unfold contextSubrecord at h

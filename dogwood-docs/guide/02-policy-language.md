@@ -558,13 +558,17 @@ downstream (not by the parser). The rules of thumb:
   meaningful. For example: `when { context.input.stock != "BLOCKED" };` (runnable as a
   full rule at [`examples/sell_not_blocked_string/`](../examples/sell_not_blocked_string/)).
 - **Bool** is compared with `== true` / `== false`.
-- **Decimal** supports **equality only** (`==` / `!=`). Ordered comparison on decimals does
-  **not** type-check — use the decimal methods (`.lessThan`, etc.) instead (runnable as a
-  full rule at [`examples/sell_nonzero_proceeds_decimal/`](../examples/sell_nonzero_proceeds_decimal/)):
+- **Decimal**: in a Cedar expression, `==` and `!=` are the only operators on a decimal.
+  `<`, `<=`, `>` and `>=` do not type-check there, so order decimals with the decimal
+  methods, `.lessThan` and the others. The rule below uses `!=` (runnable as a full rule
+  at [`examples/sell_nonzero_proceeds_decimal/`](../examples/sell_nonzero_proceeds_decimal/)):
 
   ```text
   when { context has output && context.output.proceeds != decimal("0.0") };
   ```
+
+  Inside `temporal { … }`, `<`, `<=`, `>` and `>=` order two decimals (see
+  [Comparisons](04-temporal-expressions.md#comparisons)).
 
 - **Datetime** supports the full ordered set, so you can express time windows directly
   (runnable as a full rule at [`examples/sell_datetime_window/`](../examples/sell_datetime_window/)):
@@ -764,9 +768,10 @@ A `.method(args)` after a receiver expression is a method call. Methods come in 
 | `.greaterThan(d)`          | decimal  | decimal `>` |
 | `.greaterThanOrEqual(d)`   | decimal  | decimal `>=` |
 
-Note the decimal comparison methods — since `<`/`<=`/`>`/`>=` do not type-check on
-decimals, these methods are how you order decimals (a full rule using `.lessThan` on a decimal output
-field is runnable at [`examples/sell_small_proceeds_decimal_method/`](../examples/sell_small_proceeds_decimal_method/)):
+In a Cedar expression, `<`/`<=`/`>`/`>=` do not type-check on decimals, so these methods
+are how a Cedar expression orders decimals (a full rule using `.lessThan` on a decimal
+output field is runnable at
+[`examples/sell_small_proceeds_decimal_method/`](../examples/sell_small_proceeds_decimal_method/)):
 
 ```text
 context.output.severityScore.lessThan(decimal("0.5"))
@@ -886,8 +891,9 @@ not use these:
 - **The colon scope form `principal : Type`** — rejected; use `principal is Type`.
 - **`action is Type`** in a scope — the `is` form is not valid on the action slot.
 - **`Type::{ … }`** entity-initializer syntax — parses but is not supported.
-- **Ordered comparison on decimals** (`<`, `<=`, `>`, `>=`) does not type-check — use
-  the decimal comparison methods. Equality (`==` / `!=`) does work.
+- **Ordered comparison on decimals** (`<`, `<=`, `>`, `>=`) in a Cedar expression does not
+  type-check. Use the decimal comparison methods there. Equality (`==` / `!=`) does work.
+  (Inside `temporal { … }`, the operators order two decimals.)
 - **Integer `2^63`** as a bare literal — out of range (only reachable via negation).
 
 ---

@@ -15,14 +15,14 @@ when {
 }
 ```
 
-## Why this works for datetimes but not decimals
+## Why the operators work for datetimes and not for decimals
 
 Datetimes are fully ordered: `<`, `<=`, `>`, `>=`, `==`, and `!=`
-are all valid. Decimals in this dialect are restricted to `==`
-and `!=` only — a half-open range like the one above cannot be
-expressed over a `decimal` field. When you need ordered
-comparisons on a numeric quantity, reach for a `Long` (e.g.
-`context.input.shares`) or for `context.system.now`.
+are all valid. In a Cedar expression, `<`, `<=`, `>` and `>=` do
+not type-check on a `decimal`. To express a half-open range over
+a decimal field there, use the decimal methods
+`.greaterThanOrEqual(…)` and `.lessThan(…)`. Inside
+`temporal { … }`, the operators order two decimals.
 
 Note that this policy is purely non-temporal: it inspects the
 request's own clock, not any past response events. For

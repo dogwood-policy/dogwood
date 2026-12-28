@@ -18,7 +18,7 @@
 use cedar_ast::{ActionConstraint, EntityReference, PrincipalConstraint, ResourceConstraint};
 use cedar_policy::pst;
 use cedar_policy_core::ast as cedar_ast;
-use cedar_policy_core::parser::Loc;
+use cedar_policy_core::parser::{Loc, SourceText};
 use cedar_policy_core::parser::unescape::to_unescaped_string;
 use dogwood_syntax::{Pair, ParseOptions, Rule};
 use rustc_literal_escaper::{EscapeError, unescape_str};
@@ -687,8 +687,9 @@ pub fn parse_policies_with(
     // tools sometimes prepend it, and the grammar doesn't expect it.
     let (_, src) = dogwood_syntax::split_bom(src);
     // Shared `.dw` source for scope entity-UID `Loc`s (so a scope error
-    // points at the offending token, not the whole rule).
-    let dw_src: std::sync::Arc<str> = std::sync::Arc::from(src);
+    // points at the offending token, not the whole rule). It is made once:
+    // making a `SourceText` copies and hashes the text, and cloning one does not.
+    let dw_src = SourceText::from(src);
     let mut pairs = match dogwood_syntax::parse_with(Rule::policies, src, options) {
         Ok(p) => p,
         Err(e) => {
@@ -1003,7 +1004,7 @@ fn shift_term(t: &mut temporal::ast::Term, by: usize) {
 
 fn build_policy(
     pair: Pair<'_>,
-    dw_src: &std::sync::Arc<str>,
+    dw_src: &SourceText,
     limit: usize,
 ) -> Result<Policy, RawParseError> {
     let span = span_of(&pair);
@@ -1092,7 +1093,7 @@ enum ScopeTail {
 /// UID's `Loc` so scope-error diagnostics point at the token.
 fn build_scope(
     pair: Pair<'_>,
-    dw_src: &std::sync::Arc<str>,
+    dw_src: &SourceText,
     limit: usize,
 ) -> Result<Scope, RawParseError> {
     let span = span_of(&pair);
@@ -1243,7 +1244,7 @@ fn build_variable_def(pair: Pair<'_>, limit: usize) -> Result<(String, ScopeTail
 fn principal_constraint(
     tail: ScopeTail,
     span: Span,
-    src: &std::sync::Arc<str>,
+    src: &SourceText,
 ) -> Result<PrincipalConstraint, RawParseError> {
     Ok(match tail {
         ScopeTail::Any => PrincipalConstraint::any(),
@@ -1276,7 +1277,7 @@ fn principal_constraint(
 fn resource_constraint(
     tail: ScopeTail,
     span: Span,
-    src: &std::sync::Arc<str>,
+    src: &SourceText,
 ) -> Result<ResourceConstraint, RawParseError> {
     Ok(match tail {
         ScopeTail::Any => ResourceConstraint::any(),
@@ -1310,7 +1311,7 @@ fn resource_constraint(
 fn action_constraint(
     tail: ScopeTail,
     span: Span,
-    src: &std::sync::Arc<str>,
+    src: &SourceText,
 ) -> Result<ActionConstraint, RawParseError> {
     Ok(match tail {
         ScopeTail::Any => ActionConstraint::any(),
@@ -1338,9 +1339,9 @@ fn action_constraint(
 fn euid_with_loc(
     uid: &cedar_ast::EntityUID,
     token_span: Span,
-    src: &std::sync::Arc<str>,
+    src: &SourceText,
 ) -> cedar_ast::EntityUID {
-    let loc = Loc::new(token_span.start..token_span.end, std::sync::Arc::clone(src));
+    let loc = Loc::new(token_span.start..token_span.end, src.clone());
     cedar_ast::EntityUID::from_components(uid.entity_type().clone(), uid.eid().clone(), Some(loc))
 }
 
@@ -1349,7 +1350,7 @@ fn euid_with_loc(
 fn expr_to_entity_ref(
     expr: &Expr,
     span: Span,
-    src: &std::sync::Arc<str>,
+    src: &SourceText,
     scope_var: &str,
 ) -> Result<EntityReference, RawParseError> {
     match &expr.kind {
@@ -1357,7 +1358,7 @@ fn expr_to_entity_ref(
             std::sync::Arc::new(euid_with_loc(uid, expr.span, src)),
         )),
         ExprKind::Slot(_) => {
-            let loc = Loc::new(expr.span.start..expr.span.end, std::sync::Arc::clone(src));
+            let loc = Loc::new(expr.span.start..expr.span.end, src.clone());
             Ok(EntityReference::Slot(Some(loc)))
         }
         ExprKind::ParamRef { name } => Err(err(
@@ -1382,7 +1383,7 @@ fn expr_to_entity_ref(
 fn expr_to_action_uid(
     expr: &Expr,
     span: Span,
-    src: &std::sync::Arc<str>,
+    src: &SourceText,
 ) -> Result<std::sync::Arc<cedar_ast::EntityUID>, RawParseError> {
     match &expr.kind {
         ExprKind::Lit(cedar_ast::Literal::EntityUID(uid)) => {
@@ -1399,7 +1400,7 @@ fn expr_to_action_uid(
 fn expr_to_action_uid_list(
     expr: &Expr,
     span: Span,
-    src: &std::sync::Arc<str>,
+    src: &SourceText,
 ) -> Result<Vec<std::sync::Arc<cedar_ast::EntityUID>>, RawParseError> {
     match &expr.kind {
         ExprKind::Set(elems) => elems

@@ -1,43 +1,52 @@
 # Dogwood
 
 Dogwood is a governance language designed for AI agents and their tools. It
-supports [Cedar](https://www.cedarpolicy.com/) policies and adds temporal
-conditions (`since`, `formerly`, `once`, aggregations) to look back over an
-agent's recent events.
+supports [Cedar](https://www.cedarpolicy.com/) policies and adds
+[temporal conditions](dogwood-docs/guide/04-temporal-expressions.md)
+(`formerly`, `previous`, `since`, and the `count` and `sum` aggregations) to
+look back over an agent's recent events.
 
 ```text
-permit(principal, action, resource)
+permit(principal, action == Action::"Pay", resource)
 when { context.input.amount < 1000 }
-when formerly within 1h {
-    Action::"Approve"::request{ approver: context.input.approver }
+when temporal {
+    formerly within 1h Action::"Approve"::response{ input.approver: context.input.approver }
 };
 ```
 
-This repository contains a **reference interpreter** for the language for the
-purpose of understanding the semantics of the language, with simple examples of
-the kinds of policies Dogwood supports.  This reference interpreter is **NOT**
-intended for production use. Please see the end of this document for a list
-of important limitations of the interpreter.
+This policy permits a `Pay` request below 1000 only if an `Approve` request
+with the same principal and approver completed in the last hour.
+
+This repository contains a **reference interpreter** for Dogwood. Its purpose
+is to show the semantics of the language, with simple examples of the policies
+that Dogwood supports. The reference interpreter is **NOT** intended for
+production use. See [Security
+considerations](#security-considerations-when-using-the-reference-interpreter)
+for its important limitations.
 
 📖 **[Read the full documentation →](https://dogwood-policy.github.io/dogwood/index.html)**
-
 
 ## Key features
 
 - **Cedar-derived syntax** — familiar `permit`/`forbid` with `when`/`unless`
 - **Temporal conditions** — express "since login," "formerly approved," rate
   limits, and windowed aggregations over an event history
-- **Information providers** — computed facts (Rhai scripts) injected at
-  evaluation time as guardrail context fields
-- **Compile-to-Cedar** — policies lower to standard Cedar; the temporal and
-  provider fields become `context.*` slots filled at runtime
-- **Pluggable backends** — swap the policy engine (local Cedar or a remote
-  policy store) and the temporal engine (in-memory or database-backed)
-  independently
+- **Information providers** — computed facts, from a script in Rhai (an
+  embedded scripting language for Rust) or from your own code, that Dogwood
+  supplies at authorization time. A policy calls a provider like a function,
+  for example `Strings::DigitCount(context.input.document).count`.
+- **Compile-to-Cedar** — policies lower to standard Cedar. Each temporal
+  condition and each provider call becomes an attribute in `context` that
+  Dogwood sets at authorization time.
+- **Pluggable backends** — the `PolicyEngine` and `TemporalEngine` traits let
+  you replace the built-in backends (local Cedar evaluation and an in-memory
+  event history) independently, for example with a remote policy store or a
+  database
 - **Language server** — the pure editor-agnostic `dogwood-lsp` workspace crate
-  provides diagnostics and semantic tokens. This repository includes no editor
-  extension code. `dogwood-language` owns the canonical parser-backed syntax
-  spans.
+  provides diagnostics and semantic tokens for `.dw` policies and `.dwschema`
+  [event schemas](dogwood-docs/guide/03-event-schema.md). This repository
+  includes no editor extension code. `dogwood-language` owns the canonical
+  parser-backed syntax spans.
 
 ## Repository layout
 
@@ -46,12 +55,13 @@ of important limitations of the interpreter.
 | [`dogwood-syntax/`](dogwood-syntax/README.md) | Shared policy grammar and lossless concrete syntax |
 | [`dogwood-language/`](dogwood-language/README.md) | The core Rust library — parser, interpreter, lowering, and API |
 | [`dogwood-formatter/`](dogwood-formatter/README.md) | Source-preserving pretty-printer for Dogwood policies |
+| [`dogwood-ops/`](dogwood-ops/README.md) | Operations that the `dogwood` CLI and the WebAssembly and Python bindings use, with serializable reports, and the `LiveAuthorizer`, which authorizes events one at a time |
 | [`dogwood-docs/guide/`](dogwood-docs/guide/README.md) | The language guide (syntax, schemas, temporal expressions, providers, formal spec) |
-| [`dogwood-cli/`](dogwood-docs/guide/12-cli.md) | The `dogwood` CLI (validate, lower, replay, explain) |
-| [`dogwood-lsp/`](dogwood-lsp/README.md) | The pure `dogwood-lsp` server (diagnostics and semantic tokens over stdio; no editor extension) |
-| [`dogwood-docs/examples/`](dogwood-docs/examples/) | Runnable example policies with traces and expected output |
+| [`dogwood-cli/`](dogwood-cli/README.md) | The `dogwood` CLI (`format`, `check-parse`, `validate`, `lower`, `replay`, `explain`, `schema`), documented in the [CLI guide](dogwood-docs/guide/12-cli.md) |
+| [`dogwood-lsp/`](dogwood-lsp/README.md) | The `dogwood-lsp` language server (diagnostics and semantic tokens over standard input and output, no editor extension) |
+| [`dogwood-docs/examples/`](dogwood-docs/examples/) | Example policies with their schemas. Most also have a trace and the expected replay output |
 | [`dogwood-language/configuration/`](dogwood-language/configuration/README.md) | Starter action schemas and event schemas |
-| [`dogwood-lean/`](dogwood-lean/README.md) | A formal specification of the language in Lean 4, checked against the crate (not part of the Cargo build) |
+| [`dogwood-lean/`](dogwood-lean/README.md) | A formal specification of the language in Lean 4, checked against the crate. It also holds a Lean port of the frontend, which the off-by-default `lean-frontend` feature of `dogwood-language` builds and links |
 
 ## Quick start
 
@@ -72,7 +82,8 @@ dogwood replay policy.dw --policy-schema schema.cedarschema --trace events.log
 ### Worked example
 
 The [`read_after_login`](dogwood-docs/examples/read_after_login/) example
-permits a Read only if the same user logged in within the last hour:
+permits a Read only if the same user successfully logged in within the last
+hour:
 
 ```text
 // policy.dw
@@ -83,12 +94,12 @@ permit (
     resource
 )
 when temporal {
-    formerly within 1h Drupe::Action::"Login"::request{ input.user: context.input.user }
+    formerly within 1h Drupe::Action::"Login"::response{ input.user: context.input.user }
 };
 ```
 
-Replay it against a trace of three events (login at t=0, read at t=10s, read at
-t=2h):
+Replay it against a trace of four events (a login request at t=0, its response
+at t=5s, a read at t=10s and a read at t=2h):
 
 ```bash
 $ dogwood replay dogwood-docs/examples/read_after_login/policy.dw \
@@ -100,9 +111,18 @@ $ dogwood replay dogwood-docs/examples/read_after_login/policy.dw \
 @7200 (time point 2): DENY
 ```
 
-The first event is the login itself (no read requested) → DENY. Ten seconds
-later Alice reads → ALLOW (she logged in recently). Two hours later she tries
-again → DENY (the login has expired from the 1-hour window).
+Under the default event schema, `request` events are decision events, which
+get a verdict. `response` and `error` events are history events, which Dogwood
+records without a verdict. The number after `time point` counts only the
+decision events, from 0.
+
+The [authorizer](dogwood-docs/guide/00-introduction.md#5-the-authorizer)
+denies the login request at t=0, because no policy permits `Login`. The login
+response at t=5s records that the login succeeded. The authorizer allows the
+read at t=10s, because the login response is 5 seconds old. `[rules: 0]` gives
+the index of the policy that allowed the read, counted from 0 in `policy.dw`.
+The authorizer denies the read at t=2h, because the login response is more
+than an hour old.
 
 You can also validate and lower to Cedar:
 
@@ -115,15 +135,17 @@ $ dogwood lower dogwood-docs/examples/read_after_login/policy.dw \
     --policy-schema dogwood-docs/examples/read_after_login/schema.cedarschema \
     --emit cedar-policies
 @id("read_after_login")
+note: this Cedar is NOT self-contained — temporal/provider fields were hoisted (1 temporal, 0 provider) and need Dogwood at authorize time.
 permit(principal, action == Drupe::Action::"Read", resource) when { context.policy_0__temporal_0 };
 ```
 
-The lowered Cedar replaces the temporal condition with a `context.*` slot that
-Dogwood fills at runtime from the event history.
+The lowered Cedar replaces the temporal condition with the boolean attribute
+`context.policy_0__temporal_0`, which Dogwood sets at authorization time from
+the event history.
 
 See the [Getting Started guide](dogwood-docs/guide/01-getting-started.md) for
-full setup instructions and more examples in
-[`dogwood-docs/examples/`](dogwood-docs/examples/).
+a first policy, from the schema to the Rust code that decides a request, and
+[`dogwood-docs/examples/`](dogwood-docs/examples/) for more examples.
 
 ## Using Dogwood as a Rust library
 
@@ -147,81 +169,102 @@ Cursor, Copilot, and others.
 
 ## Security considerations when using the reference interpreter
 
-As mentioned above, the reference interpreter provided here is **NOT** intended
-to be used directly as an authorization engine for enforcing Dogwood policies.
-The purpose is to provide a way to test and evaluate the semantics of Dogwood
-policies.
+The reference interpreter is **NOT** intended for use as an authorization
+engine that enforces Dogwood policies. Its purpose is to let you test and
+evaluate the semantics of Dogwood policies.
 
-A production-ready authorization engine needs to deal with several concerns
-not addressed by the reference interpreter, including but not limited to:
+A production authorization engine must address several concerns that the
+reference interpreter does not address, including these:
 
-- **Event timestamp integrity.** The interpreter preserves supplied timestamps
-  and does not validate them. Test authors must deliberately choose the
-  observation sequence and supply strictly increasing timestamps. Accepting an
-  input does not establish that it satisfies the supported timestamp contract.
-  Production systems should enforce that contract and use a trusted time source.
+- **Event timestamp integrity.** The `Authorizer` of `dogwood-language` keeps
+  the timestamps that it receives and does not check them. Timestamps must
+  strictly increase in the order that Dogwood observes the events, and test
+  authors must supply such timestamps. The `Authorizer` also accepts a trace
+  that breaks this rule. Production systems should make sure that timestamps
+  strictly increase and come from a trusted time source.
 
-- **Event authentication.** The reference interpreter does not provide any kind
-  of authentication on events. A production implementation should bind the
-  authenticated caller identity as the principal before submitting events to an
-  engine.
+- **Event authentication.** The reference interpreter does not authenticate
+  events. A production implementation should bind the authenticated caller
+  identity as the principal before submitting events to an engine.
 
-- **Event field consistency.** Fields needed by both temporal predicates
-  AND Cedar conditions must be supplied to both the `logged` bag
-  (`.field()`) and the `request_context` bag (`.request_context()`).
-  Supplying only one silently weakens either temporal or Cedar checks.
+- **Event field consistency.** An event carries a logged record
+  (`EventBuilder::field()`), which temporal conditions match, and a request
+  context (`EventBuilder::request_context()`), which every `context.*`
+  reference reads. If a policy reads a field and a temporal condition matches
+  it, supply the same value to the logged record and the request context. The
+  authorizer does not compare the two values, except for a field that the event
+  schema pins to a context attribute (see
+  [the mirror rule](dogwood-docs/guide/03-event-schema.md#the-mirror-rule-an-event-carries-the-key-it-reports-on)).
+  If the logged record lacks the field, a temporal `forbid` with a
+  [field pattern](dogwood-docs/guide/04-temporal-expressions.md#field-patterns)
+  on that field cannot match the event. If the
+  [action schema](dogwood-docs/guide/00-introduction.md#3-schemas) requires the
+  field, the authorizer also rejects the event and does not add it to the
+  history. If the request context lacks an attribute that the action schema
+  requires, the authorizer denies the request.
 
 - **Action naming consistency.** Events must use the same qualified action
-  format as the policies (e.g., `"{ServiceName}::Action::Transfer"` not just
-  `"Transfer"`). A mismatch causes temporal predicates to silently not
-  match while Cedar may still authorize the action.
+  name as the policies (for example, `"{ServiceName}::Action::Transfer"`, not
+  only `"Transfer"`). The authorizer rejects an event whose action the action
+  schema does not declare, or whose kind the event schema does not declare. A
+  rejected history event never enters the history, so temporal conditions
+  cannot match it. As a result, the authorizer can allow a request that a
+  temporal `forbid` would otherwise deny. The `Authorizer` of
+  `dogwood-language` denies a decision event with an undeclared action.
 
-- **Trace management.** The built-in `InMemoryTemporalEngine` has no eviction or
-  size cap. Production deployments handling sustained event volume should
-  consider strategies for bounding and managing store size. Additionally, because
-  the reference interpreter is purely in memory, its trace is lost after
-  crash/restart. A production deployment ought to manage traces in a durable or
-  fault-tolerant way. Keep in mind that depending on the nature of your policies,
-  requests/events may contain sensitive data, so some method of protecting and
-  purging that data ought to be used.
+- **Trace management.** The built-in `InMemoryTemporalEngine` keeps every
+  event and has no eviction or size cap. Production deployments with sustained
+  event volume should bound the size of the event store. The reference
+  interpreter keeps its history only in memory, so a crash or restart loses
+  it. A production deployment should store the history durably. The history
+  holds each event in full, and events can contain sensitive data. A production
+  deployment should protect this data and delete it when the data is not
+  necessary.
 
-- **The `net` feature.** When enabled, provider scripts can make outbound
-  HTTP requests via `http_get`. This function performs NO host or IP
-  validation — it will connect to any address the URL specifies, including
-  internal/private endpoints (169.254.169.254, 127.0.0.1, RFC-1918).
-  Never construct the URL authority from untrusted event fields. See the
-  provider guide for the safe pattern.
+- **The `net` feature.** With the off-by-default `net` Cargo feature of
+  `dogwood-language`, provider scripts can make outbound HTTP requests with
+  `http_get`. This function performs NO host or IP validation — it will connect
+  to any address the URL specifies, including internal/private endpoints
+  (169.254.169.254, 127.0.0.1, RFC-1918). Never construct the URL authority
+  from untrusted event fields.
+  [The `net` feature and `http_get`](dogwood-docs/guide/10-provider-schema.md#the-net-feature-and-http_get)
+  in the provider schema guide shows the safe pattern.
 
 - **Policy validation.** Always run `Validator::validate()` on lowered policies
-  before authorizing. Skipping validation may allow policies with degenerate
-  windows, unresolved references, type mismatches etc. that behave unexpectedly
-  at runtime.
+  before authorizing. Neither lowering nor the authorizer runs it. Without it,
+  policies with zero-length windows, references to undeclared events, or type
+  mismatches can behave unexpectedly at runtime.
 
-- **Audit logging.** Dogwood returns decisions but does not log them.  A
-  production implementation should use some form of logging around
-  `is_authorized()` for compliance and forensics.
+- **Audit logging.** Dogwood returns decisions but does not log them. A
+  production implementation should log the decisions that `is_authorized()`
+  returns, for compliance and forensics.
 
-- **Multi-tenancy.** By default, an authorizer instance monitors one event
-  history, with no isolation or partitioning between principals. The `pin`
-  feature in the interpreter implements a rewriting pass that causes policies to
-  be interpreted *as if* they were partitioned along the pinned key fields.
-  However, this does not mean that an evaluation engine necessarily stores the
-  event history in a partitioned way. A production deployment must consider and
-  implement the appropriate level of isolation for their needs, and separate
-  authorizer instances and event storage mechanisms may be warranted.
+- **Multi-tenancy.** The default event schema pins the `callerPrincipal` field
+  of every event kind to the request's principal. Under this pin, each temporal
+  condition reads only the events of the requesting principal (see
+  [universal symmetric pins](dogwood-docs/guide/03-event-schema.md#universal-symmetric-pins-key-local-semantics-and-the-partition-guarantee)).
+  By default, the authorizer keeps one event history for all principals, and
+  Dogwood applies the pin as a rewrite of each temporal condition.
+  `AuthorizerBuilder::partition_temporal` keeps a separate history for each
+  value of the pinned field instead. If an event kind does not pin the
+  principal, events of other principals can change the result of a temporal
+  condition. A production deployment must implement the isolation that it
+  needs, for example with separate authorizer instances and event stores.
 
-- **Rhai script sandboxing.** Provider scripts run in Rhai's embedded
-  interpreter with no CPU/memory limits configured by default. A malicious or
-  buggy provider script could infinite-loop or allocate unbounded memory,
-  starving the authorizer. Production deployments should configure Rhai's
-  `max_operations` / `max_call_levels` limits or run providers with a timeout.
+- **Rhai script sandboxing.** Provider scripts run in a Rhai engine with fixed
+  limits for each evaluation (1,000,000 operations, a call depth of 64,
+  strings of at most 64 KiB, and arrays and maps of at most 4,096 entries). A
+  script that exceeds a limit stops with an error, and the decision fails
+  closed (Deny). The limits are not configurable, and the engine has no
+  wall-clock timeout. A provider that your own Rust code computes (a
+  `ProviderResolver`) has none of these limits. If a deployment needs a time
+  limit on decisions, it must enforce one outside the authorizer.
 
-- **Error message information leakage.** Error messages from the
-  compiler/validator include policy content, field names, and type details. In a
-  multi-tenant deployment where policies are authored by different parties,
-  returning raw error details to one tenant could reveal another tenant's policy
-  structure if policies are co-loaded. Production systems should sanitize or gate
-  error output appropriately.
+- **Error message information leakage.** Error messages from parsing,
+  lowering, and validation include policy source, field names, and type
+  details. If one policy set holds the policies of several tenants, an error
+  returned to one tenant can show the structure of another tenant's policies.
+  Production systems should sanitize or restrict error output.
 
 ## Contributing
 

@@ -37,6 +37,7 @@ pub(crate) mod cedarify;
 mod deep_drop;
 pub(crate) mod conformance;
 pub(crate) mod error;
+pub(crate) mod escape;
 pub(crate) mod event_schema;
 pub(crate) mod extension;
 pub(crate) mod field_path;
@@ -156,7 +157,8 @@ pub use crate::api::{EventFieldPath, EventFieldType, EventPin, EventPinRoot, Eve
 /// A temporal leaf as a caller that lowers the policies elsewhere sends it to an
 /// evaluator of temporal fields, and why a lowered set's leaves for an action
 /// cannot be described
-/// ([`LoweredPolicySet::temporal_slice`](crate::LoweredPolicySet::temporal_slice)).
+/// ([`LoweredPolicySet::temporal_slice`](crate::LoweredPolicySet::temporal_slice),
+/// [`LoweredPolicySet::temporal_leaf_descriptors`](crate::LoweredPolicySet::temporal_leaf_descriptors)).
 pub use crate::api::{SliceError, TemporalLeafDescriptor};
 /// The information-provider declaration types. These make up the full
 /// [`ProviderDeclarations`] tree and all have public fields and no

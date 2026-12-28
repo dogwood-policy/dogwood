@@ -33,6 +33,12 @@ A tool's `inputSchema.properties` becomes the Cedar `context.input` record and `
 
 In a trace, write a `datetime`, `duration`, `ipaddr`, or `decimal` value as Cedar writes it, such as `datetime("2026-01-01T10:00:00Z")`, `duration("1h")`, `ip("127.0.0.1")`, or `decimal("1.5")`. A `decimal` can also be written as `1.5`, but not as `1`, which is a `Long`. Write an enumerated value as an entity of its type, such as `Drupe::T_Input_senum::"a"`. If a `request` event gives another value, such as a string, in its request context or its logged record, the decision is `Deny`. If a history event, such as a `response`, gives one in its logged record, the authorizer rejects the event and does not add it to the history.
 
+Cedar holds a `decimal` with at most four digits after the decimal point. Thus a `number` with more digits, such as `42.12345`, is not a `decimal` that Cedar accepts.
+
+A tool can return such a number in a field that the generated schema declares `decimal`. Then the authorizer rejects the `response` event and does not add it to the history. No temporal condition can match that event. A `request` event with such a number in its input gets the decision `Deny`. To keep these events, round the numbers to four fractional digits before the events get to the authorizer.
+
+A temporal condition can order two `decimal` values, such as a refund amount and an earlier charge, with `<`, `<=`, `>`, and `>=`. See [Comparisons](04-temporal-expressions.md#comparisons).
+
 ## How generation works
 
 `mcp_to_cedar_schema(manifest_json)` produces the `.cedarschema` string using the embedded Drupe template; `mcp_to_cedar_schema_with_template(manifest_json, template)` uses a template you supply. Internally the generator:

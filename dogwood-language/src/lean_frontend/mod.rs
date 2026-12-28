@@ -725,11 +725,12 @@ fn identity_difference(
 
 /// The first difference between the Lean frontend's Cedar part as it printed it
 /// (each rule's policy JSON and text, the augmented schema's JSON) and Cedar's
-/// printing of the Rust frontend's set (`Policy::to_json`, `Policy`'s `Display`,
-/// `SchemaFragment::to_json_value`), when both lower the set. In `Lean` mode the
-/// crate builds the policies from their JSON and reads neither text; a dependent
-/// that builds them from the same JSON (`frontend_export::cedar_policy_set`), or
-/// shows the text, relies on this agreement.
+/// printing of the Rust frontend's set (`Policy::to_json`, `Policy`'s `Display`
+/// with Dogwood's escapes in its literals, `SchemaFragment::to_json_value`), when
+/// both lower the set. In `Lean` mode the crate builds the policies from their
+/// JSON and reads neither text; a dependent that builds them from the same JSON
+/// (`frontend_export::cedar_policy_set`), or shows the text, relies on this
+/// agreement.
 fn printing_difference(
     rust: &Result<(Lowered, SetIdentity), Error>,
     lean: &Result<Reply, Error>,

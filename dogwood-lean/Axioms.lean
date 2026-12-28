@@ -327,7 +327,8 @@ the library (`scripts/gen_axioms.py`): it names every theorem, module by module.
 #print axioms Dogwood.Thm.mem_product_uniq
 #print axioms Dogwood.Thm.denotes_unique
 #print axioms Dogwood.Thm.bindingValue?_spec
-#print axioms Dogwood.Thm.visB_false_iff
+#print axioms Dogwood.Thm.lastBelow_some
+#print axioms Dogwood.Thm.lastBelow_none
 #print axioms Dogwood.Thm.eval_iff
 #print axioms Dogwood.Thm.denote_iff
 #print axioms Dogwood.Thm.total_iff
@@ -1250,6 +1251,8 @@ the library (`scripts/gen_axioms.py`): it names every theorem, module by module.
 #print axioms Dogwood.Thm.pathType_mono
 #print axioms Dogwood.Thm.typed_toTerm_mono
 #print axioms Dogwood.Thm.wellTyped_toTemporal_mono
+#print axioms Dogwood.Thm.ordersLongs_toTemporal_mono
+#print axioms Dogwood.Thm.ordersLongs_toTemporal_of_typeOf
 #print axioms Dogwood.Thm.isChain_foldl
 #print axioms Dogwood.Thm.isChain_attrChainExpr
 #print axioms Dogwood.Thm.typeOfGetAttr_type_det
@@ -1398,6 +1401,7 @@ the library (`scripts/gen_axioms.py`): it names every theorem, module by module.
 #print axioms Dogwood.Thm.declaredB_iff
 #print axioms Dogwood.Thm.argsTypedInB_iff
 #print axioms Dogwood.Thm.typedInB_iff
+#print axioms Dogwood.Thm.leafFindings_eq_isSafeB
 #print axioms Dogwood.Thm.leafFindings_eq_nil_iff
 #print axioms Dogwood.Thm.ruleFindings_eq_nil_iff
 #print axioms Dogwood.Thm.validationFindings_eq_nil_iff
@@ -1464,6 +1468,13 @@ the library (`scripts/gen_axioms.py`): it names every theorem, module by module.
 #print axioms Dogwood.Thm.Frontend.pairLe_antisymm
 #print axioms Dogwood.Thm.Frontend.versionHash_perm
 #print axioms Dogwood.Thm.Frontend.versionHash_kinds_perm
+
+-- Dogwood.Thm.Frontend.Sha256
+#print axioms Dogwood.Thm.Frontend.Sha256.byteAt_eq
+#print axioms Dogwood.Thm.Frontend.Sha256.wordFast_eq_word
+#print axioms Dogwood.Thm.Frontend.Sha256.scheduleFast_eq_schedule
+#print axioms Dogwood.Thm.Frontend.Sha256.digestFast_eq_digest
+#print axioms Dogwood.Thm.Frontend.Sha256.hexFast_eq_hex
 
 -- Dogwood.Thm.Frontend.LeafPasses.Basic
 #print axioms Dogwood.Thm.Frontend.bind_eq_ok
@@ -2560,8 +2571,6 @@ the library (`scripts/gen_axioms.py`): it names every theorem, module by module.
 #print axioms Dogwood.Frontend.Augment.bind_eq_ok
 
 -- Dogwood.Thm.Frontend.Augment.Context
-#print axioms Dogwood.Frontend.Augment.nsKey_eq_ok
-#print axioms Dogwood.Frontend.Augment.nsKey_inj
 #print axioms Dogwood.Frontend.Augment.getNs_of_actionAt
 #print axioms Dogwood.Frontend.Augment.inlineStep_contextAt_record
 #print axioms Dogwood.Frontend.Augment.inlineSelectedContexts_contextAt_record
@@ -3406,6 +3415,25 @@ the library (`scripts/gen_axioms.py`): it names every theorem, module by module.
 #print axioms Dogwood.Examples.SpendLimit.sat_nonnegA_iff
 #print axioms Dogwood.Examples.SpendLimit.allowed_spend_le_filtered
 
+-- Dogwood.Frontend.Augment
+#print axioms Dogwood.Frontend.Augment.addBoolToAction_eq
+#print axioms Dogwood.Frontend.Augment.boolTarget_ok
+#print axioms Dogwood.Frontend.Augment.boolTarget_withUpdates
+#print axioms Dogwood.Frontend.Augment.addBoolToAction_eq_update
+#print axioms Dogwood.Frontend.Augment.boolTargetIx_eq
+#print axioms Dogwood.Frontend.Augment.addBoolField_eq_impl
+#print axioms Dogwood.Frontend.Augment.find?_declared_eq_none
+#print axioms Dogwood.Frontend.Augment.rejectDeclaredLeafNames_eq_impl
+#print axioms Dogwood.Frontend.Augment.providerTargets_eq_impl
+#print axioms Dogwood.Frontend.Augment.targetNamespaces_eq_impl
+#print axioms Dogwood.Frontend.Augment.provIx_getElem?
+#print axioms Dogwood.Frontend.Augment.checkExistingProvidersIx_eq
+#print axioms Dogwood.Frontend.Augment.insertProviderReference_eq_update
+#print axioms Dogwood.Frontend.Augment.providerAt_congr
+#print axioms Dogwood.Frontend.Augment.providerAt_ok
+#print axioms Dogwood.Frontend.Augment.insertProviderReferencesImpl_eq
+#print axioms Dogwood.Frontend.Augment.addProviderContextFields_eq_impl
+
 -- Dogwood.Frontend.Balanced
 #print axioms Dogwood.Frontend.pairLevel_ne_nil
 #print axioms Dogwood.Frontend.pairLevel_length_le
@@ -3417,11 +3445,392 @@ the library (`scripts/gen_axioms.py`): it names every theorem, module by module.
 #print axioms Dogwood.Frontend.balancedFold_all
 #print axioms Dogwood.Frontend.balancedFold_any
 
+-- Dogwood.Frontend.Cedarify
+#print axioms Dogwood.Frontend.Cedarify.hoistTemporal_prepend
+#print axioms Dogwood.Frontend.Cedarify.hoistProvider_prepend
+#print axioms Dogwood.Frontend.Cedarify.bind_prepend
+#print axioms Dogwood.Frontend.Cedarify.lowerExpr_prepend
+#print axioms Dogwood.Frontend.Cedarify.lowerKind_prepend
+#print axioms Dogwood.Frontend.Cedarify.lowerList_prepend
+#print axioms Dogwood.Frontend.Cedarify.lowerRecord_prepend
+#print axioms Dogwood.Frontend.Cedarify.lowerClauses_prepend
+#print axioms Dogwood.Frontend.Cedarify.lowerPolicy_prepend
+#print axioms Dogwood.Frontend.Cedarify.lowerPolicy_fresh
+#print axioms Dogwood.Frontend.Cedarify.ruleIdArr_eq
+#print axioms Dogwood.Frontend.Cedarify.lowerPoliciesImplFrom_rel
+#print axioms Dogwood.Frontend.Cedarify.lowerPolicies_eq_impl
+
+-- Dogwood.Frontend.Driver
+#print axioms Dogwood.Frontend.MergeAcc.add_rel
+#print axioms Dogwood.Frontend.MergeAcc.foldlM_rel
+#print axioms Dogwood.Frontend.mergeAll_eq_impl
+
+-- Dogwood.Frontend.Identity
+#print axioms Dogwood.Frontend.RuleIdentity.targets_eq_impl
+
+-- Dogwood.Frontend.Ids
+#print axioms Dogwood.Frontend.Ids.firstRepeatGo_eq
+#print axioms Dogwood.Frontend.Ids.firstRepeat_eq_impl
+
+-- Dogwood.Frontend.Index
+#print axioms Dogwood.Frontend.Index.foldl_insertIfNew_getElem?
+#print axioms Dogwood.Frontend.Index.foldl_insertIfNew_empty_getElem?
+#print axioms Dogwood.Frontend.Index.map_find?_eq_foldl
+#print axioms Dogwood.Frontend.Index.nodupGo_iff
+#print axioms Dogwood.Frontend.Index.nodupImpl_iff
+#print axioms Dogwood.Frontend.Index.any_and_beq_eq_contains
+#print axioms Dogwood.Frontend.Index.lookup_eq_find?
+#print axioms Dogwood.Frontend.Index.lookup_map_key
+#print axioms Dogwood.Frontend.Index.lookup_map_snd
+#print axioms Dogwood.Frontend.Index.lookup_append_single
+#print axioms Dogwood.Frontend.Index.mem_of_lookup_isSome
+#print axioms Dogwood.Frontend.Index.map_eq_self_of_mem
+#print axioms Dogwood.Frontend.Index.lookupIndex_getElem?
+#print axioms Dogwood.Frontend.Index.eraseDupsGo_eq
+#print axioms Dogwood.Frontend.Index.eraseDupsImpl_eq
+#print axioms Dogwood.Frontend.Index.mem_dedupSorted
+#print axioms Dogwood.Frontend.Index.pairwise_dedupSorted
+#print axioms Dogwood.Frontend.Index.dedupSorted_cons
+#print axioms Dogwood.Frontend.Index.dedupSortedGo_eq
+#print axioms Dogwood.Frontend.Index.dedupSorted_eq_impl
+#print axioms Dogwood.Frontend.Index.filterMap_congr_mem
+#print axioms Dogwood.Frontend.Index.filter_eq_filterMap_getElem?
+
+-- Dogwood.Frontend.Derive
+#print axioms Dogwood.Frontend.Derive.NsIndex.declaredAs_ofNamespace
+#print axioms Dogwood.Frontend.Derive.Decls.ofFragment_eq_impl
+
+-- Dogwood.Frontend.Resolve
+#print axioms Dogwood.Frontend.CedarSchema.Resolve.Defs.ext_lists
+#print axioms Dogwood.Frontend.CedarSchema.Resolve.Defs.isCommon_eq
+#print axioms Dogwood.Frontend.CedarSchema.Resolve.Defs.ofFragment_eq_impl
+#print axioms Dogwood.Frontend.CedarSchema.Resolve.namesNodup_eq_impl
+#print axioms Dogwood.Frontend.CedarSchema.Resolve.typesShadowed_eq_impl
+#print axioms Dogwood.Frontend.CedarSchema.Resolve.actionsShadowed_eq_impl
+#print axioms Dogwood.Frontend.CedarSchema.Resolve.parentsIn_entityParentMap
+#print axioms Dogwood.Frontend.CedarSchema.Resolve.parentsIn_actionParentMap
+#print axioms Dogwood.Frontend.CedarSchema.Resolve.entitySchema_eq_impl
+#print axioms Dogwood.Frontend.CedarSchema.Resolve.actionSchema_eq_impl
+#print axioms Dogwood.Frontend.CedarSchema.Resolve.actionCycle_eq_impl
+
+-- Dogwood.Frontend.Signatures
+#print axioms Dogwood.Frontend.decisionKindSet_contains
+#print axioms Dogwood.Frontend.decisionKinds_eq_impl
+
+-- Dogwood.Frontend.Validate
+#print axioms Dogwood.Frontend.Validate.leafCtx_eq_impl
+
+-- Dogwood.Frontend.Validate.Cedar
+#print axioms Dogwood.Frontend.Validate.noApplicableAction_eq_impl
+
+-- Dogwood.Frontend.Validate.CedarIndex
+#print axioms Dogwood.Frontend.CedarIndex.SchemaIx.isValidEntityUID_eq
+#print axioms Dogwood.Frontend.CedarIndex.SchemaIx.containsEntity_eq
+#print axioms Dogwood.Frontend.CedarIndex.SchemaIx.attrs?_eq
+#print axioms Dogwood.Frontend.CedarIndex.SchemaIx.tags?_eq
+#print axioms Dogwood.Frontend.CedarIndex.SchemaIx.containsAction_eq
+#print axioms Dogwood.Frontend.CedarIndex.SchemaIx.actionDescendentOf_eq
+#print axioms Dogwood.Frontend.CedarIndex.SchemaIx.descendentOf_eq
+#print axioms Dogwood.Frontend.CedarIndex.maybeDescendentOf_eq_contains
+#print axioms Dogwood.Frontend.CedarIndex.actionType?_eq_contains
+#print axioms Dogwood.Frontend.CedarIndex.typeOfIfL_eq
+#print axioms Dogwood.Frontend.CedarIndex.typeOfAndL_eq
+#print axioms Dogwood.Frontend.CedarIndex.typeOfOrL_eq
+#print axioms Dogwood.Frontend.CedarIndex.typeOfLitI_eq
+#print axioms Dogwood.Frontend.CedarIndex.actionUID?I_eq
+#print axioms Dogwood.Frontend.CedarIndex.typeOfInₑI_eq
+#print axioms Dogwood.Frontend.CedarIndex.typeOfInₛI_eq
+#print axioms Dogwood.Frontend.CedarIndex.typeOfHasTagI_eq
+#print axioms Dogwood.Frontend.CedarIndex.typeOfGetTagI_eq
+#print axioms Dogwood.Frontend.CedarIndex.typeOfBinaryAppI_eq
+#print axioms Dogwood.Frontend.CedarIndex.typeOfHasAttrI_eq
+#print axioms Dogwood.Frontend.CedarIndex.typeOfGetAttrI_eq
+#print axioms Dogwood.Frontend.CedarIndex.typeOfExtHasAttrI_eq
+#print axioms Dogwood.Frontend.CedarIndex.typeOfI_eq
+#print axioms Dogwood.Frontend.CedarIndex.substituteAction_and
+#print axioms Dogwood.Frontend.CedarIndex.typeOfSpine_eq
+#print axioms Dogwood.Frontend.CedarIndex.checkEntitiesI_eq
+#print axioms Dogwood.Frontend.CedarIndex.typecheckExprI_eq
+#print axioms Dogwood.Frontend.CedarIndex.environments_reqty
+#print axioms Dogwood.Frontend.CedarIndex.environments_all
+#print axioms Dogwood.Frontend.CedarIndex.typecheckPolicyWithEnvironmentsI_eq
+#print axioms Dogwood.Frontend.CedarIndex.validate_eq_impl
+
+-- Dogwood.Frontend.Validate.Converse
+#print axioms Dogwood.Frontend.Validate.leavesGrafted_eq_impl
+
+-- Dogwood.Frontend.Validate.Provider
+#print axioms Dogwood.Frontend.Validate.providerCtx_eq_impl
+
+-- Dogwood.Frontend.Validate.Schema
+#print axioms Dogwood.Frontend.Validate.actionIn_eq
+#print axioms Dogwood.Frontend.Validate.targetEntries_eq
+
+-- Dogwood.Frontend.Augment.Batch
+#print axioms Dogwood.Frontend.Augment.ascending_cons
+#print axioms Dogwood.Frontend.Augment.ascending_map_snd
+#print axioms Dogwood.Frontend.Augment.insertKey_replace
+#print axioms Dogwood.Frontend.Augment.lookup_none_of_not_touched
+#print axioms Dogwood.Frontend.Augment.getNs_withUpdates
+#print axioms Dogwood.Frontend.Augment.lookup_updActs
+#print axioms Dogwood.Frontend.Augment.setAction_withUpdates
+#print axioms Dogwood.Frontend.Augment.nsIx_getElem?
+#print axioms Dogwood.Frontend.Augment.withUpdatesIx_eq
+#print axioms Dogwood.Frontend.Augment.withUpdates_nil
+#print axioms Dogwood.Frontend.Augment.actionAt_withUpdates
+#print axioms Dogwood.Frontend.Augment.foldlM_batch
+#print axioms Dogwood.Frontend.Augment.foldlM_batch_nil
+#print axioms Dogwood.Frontend.Augment.ascending_of_allAscending
+#print axioms Dogwood.Frontend.Augment.pairwise_nsKeys
+
+-- Dogwood.Frontend.Augment.Inline
+#print axioms Dogwood.Frontend.Augment.DefsIx.toDefs_ofFragment
+#print axioms Dogwood.Frontend.Augment.DefsIx.isCommon_eq
+#print axioms Dogwood.Frontend.Augment.DefsIx.isEntity_eq
+#print axioms Dogwood.Frontend.Augment.DefsIx.resolveName_eq
+#print axioms Dogwood.Frontend.Augment.resolveTypeIx_eq
+#print axioms Dogwood.Frontend.Augment.resolveAttrsIx_eq
+#print axioms Dogwood.Frontend.Augment.resolvedDefs_eq_impl
+#print axioms Dogwood.Frontend.Augment.totalNodes_eq
+#print axioms Dogwood.Frontend.Augment.chaseIx_eq
+#print axioms Dogwood.Frontend.Augment.normalizeIx_eq
+#print axioms Dogwood.Frontend.Augment.normalizeTypeIx_eq
+#print axioms Dogwood.Frontend.Augment.chaseContextIx_eq
+#print axioms Dogwood.Frontend.Augment.inlineContextIx_eq
+#print axioms Dogwood.Frontend.Augment.inlineStep_eq
+#print axioms Dogwood.Frontend.Augment.inlineAt_ok
+#print axioms Dogwood.Frontend.Augment.inlineAt_congr
+#print axioms Dogwood.Frontend.Augment.look_nsIx
+#print axioms Dogwood.Frontend.Augment.inlineSelectedContexts_eq_impl
+
+-- Dogwood.Frontend.Pipeline
+#print axioms Dogwood.Frontend.Driver.entryStartsGo_eq
+#print axioms Dogwood.Frontend.Driver.entryStarts_eq_impl
+
 -- Dogwood.Frontend.Augment.TypeText
 #print axioms Dogwood.Frontend.Augment.TypeText.strBody_length
 #print axioms Dogwood.Frontend.Augment.TypeText.length_dropWhile_le
 #print axioms Dogwood.Frontend.Augment.TypeText.puncts_length
 
+-- Dogwood.Frontend.Augment.Util
+#print axioms Dogwood.Frontend.Augment.nsKey_eq_ok
+#print axioms Dogwood.Frontend.Augment.nsKey_inj
+
+-- Dogwood.Frontend.Cedarify.Targets
+#print axioms Dogwood.Frontend.Cedarify.findActionIx_eq
+#print axioms Dogwood.Frontend.Cedarify.isAppliable_eq_appliable
+#print axioms Dogwood.Frontend.Cedarify.isDeclaredIx_eq
+#print axioms Dogwood.Frontend.Cedarify.isAppliableIx_eq
+#print axioms Dogwood.Frontend.Cedarify.any_isMemberOf_iff
+#print axioms Dogwood.Frontend.Cedarify.mem_childIx_step
+#print axioms Dogwood.Frontend.Cedarify.mem_childIx_go
+#print axioms Dogwood.Frontend.Cedarify.mem_childIx
+#print axioms Dogwood.Frontend.Cedarify.childPositions_pairwise
+#print axioms Dogwood.Frontend.Cedarify.mem_childPositions
+#print axioms Dogwood.Frontend.Cedarify.filter_map_fst_eq
+#print axioms Dogwood.Frontend.Cedarify.expandOnce_eq_round
+#print axioms Dogwood.Frontend.Cedarify.expandN_of_fixed
+#print axioms Dogwood.Frontend.Cedarify.closureLoop_eq
+#print axioms Dogwood.Frontend.Cedarify.closure_eq_impl
+#print axioms Dogwood.Frontend.Cedarify.scopeTargetActions_eq_impl
+
 -- Dogwood.Eval.Temporal
 #print axioms Dogwood.Eval.valueSide_sizeOf
 #print axioms Dogwood.Eval.bindingValue?_sizeOf
+
+-- Dogwood.Thm.SafetyFast
+#print axioms Dogwood.Thm.Fast.Cl.least
+#print axioms Dogwood.Thm.Fast.Cl.mono
+#print axioms Dogwood.Thm.Fast.Cl.idem
+#print axioms Dogwood.Thm.Fast.Rope.toListAux_eq
+#print axioms Dogwood.Thm.Fast.Rope.foldl_eq
+#print axioms Dogwood.Thm.Fast.Region.prog_nil
+#print axioms Dogwood.Thm.Fast.Env.get?_insert
+#print axioms Dogwood.Thm.Fast.Env.res_insert
+#print axioms Dogwood.Thm.Fast.WF.res
+#print axioms Dogwood.Thm.Fast.WF.res_inj
+#print axioms Dogwood.Thm.Fast.WF.res_depth
+#print axioms Dogwood.Thm.Fast.WF.res_lt
+#print axioms Dogwood.Thm.Fast.WF.mono
+#print axioms Dogwood.Thm.Fast.WF.insert
+#print axioms Dogwood.Thm.Fast.WF.empty
+#print axioms Dogwood.Thm.Fast.WF.collect
+#print axioms Dogwood.Thm.Fast.bF_and
+#print axioms Dogwood.Thm.Fast.bF_not
+#print axioms Dogwood.Thm.Fast.bF_formerly
+#print axioms Dogwood.Thm.Fast.bF_previous
+#print axioms Dogwood.Thm.Fast.bF_since
+#print axioms Dogwood.Thm.Fast.bF_pred
+#print axioms Dogwood.Thm.Fast.bF_tp
+#print axioms Dogwood.Thm.Fast.bF_exist
+#print axioms Dogwood.Thm.Fast.bF_cmp
+#print axioms Dogwood.Thm.Fast.WF.envL
+#print axioms Dogwood.Thm.Fast.WF.envR
+#print axioms Dogwood.Thm.Fast.ruleVar_some
+#print axioms Dogwood.Thm.Fast.bF_cmp_some
+#print axioms Dogwood.Thm.Fast.bF_cmp_none
+#print axioms Dogwood.Thm.Fast.GoodF_cmp_some
+#print axioms Dogwood.Thm.Fast.GoodF_cmp_none
+#print axioms Dogwood.Thm.Fast.Cl_own
+#print axioms Dogwood.Thm.Fast.Own.mono
+#print axioms Dogwood.Thm.Fast.bindDom_k
+#print axioms Dogwood.Thm.Fast.bT_k
+#print axioms Dogwood.Thm.Fast.bA_k
+#print axioms Dogwood.Thm.Fast.bF_k
+#print axioms Dogwood.Thm.Fast.bT_prog
+#print axioms Dogwood.Thm.Fast.bT_prog'
+#print axioms Dogwood.Thm.Fast.fvT_shape
+#print axioms Dogwood.Thm.Fast.fvA_shape
+#print axioms Dogwood.Thm.Fast.fvF_shape
+#print axioms Dogwood.Thm.Fast.fvArgs_shape
+#print axioms Dogwood.Thm.Fast.bArgs_facts
+#print axioms Dogwood.Thm.Fast.bArgs_rules
+#print axioms Dogwood.Thm.Fast.ProgIn.app
+#print axioms Dogwood.Thm.Fast.ProgIn.mono
+#print axioms Dogwood.Thm.Fast.ProgIn.of_nil
+#print axioms Dogwood.Thm.Fast.bF_cmp_k
+#print axioms Dogwood.Thm.Fast.ruleRegion_prog
+#print axioms Dogwood.Thm.Fast.bF_prog
+#print axioms Dogwood.Thm.Fast.Cl_of_nil
+#print axioms Dogwood.Thm.Fast.Cl_facts
+#print axioms Dogwood.Thm.Fast.Cl_one
+#print axioms Dogwood.Thm.Fast.Cl_app_nil
+#print axioms Dogwood.Thm.Fast.WF.res_ne
+#print axioms Dogwood.Thm.Fast.valueSide_fv_sub
+#print axioms Dogwood.Thm.Fast.AncIn.mono
+#print axioms Dogwood.Thm.Fast.AncIn.exist
+#print axioms Dogwood.Thm.Fast.bF_restricts
+#print axioms Dogwood.Thm.Fast.OwnFv.mono
+#print axioms Dogwood.Thm.Fast.bF_progFv
+#print axioms Dogwood.Thm.Fast.Cl_restrict
+#print axioms Dogwood.Thm.Fast.RegionOK_iff
+#print axioms Dogwood.Thm.Fast.occ_ok
+#print axioms Dogwood.Thm.Fast.occ_read
+#print axioms Dogwood.Thm.Fast.hide_res
+#print axioms Dogwood.Thm.Fast.FvOK_hidden
+#print axioms Dogwood.Thm.Fast.fvT_ok
+#print axioms Dogwood.Thm.Fast.fvA_ok
+#print axioms Dogwood.Thm.Fast.fvF_ok
+#print axioms Dogwood.Thm.Fast.fvArgs_ok
+#print axioms Dogwood.Thm.Fast.ext_some
+#print axioms Dogwood.Thm.Fast.ext_isSome
+#print axioms Dogwood.Thm.Fast.ext_eq
+#print axioms Dogwood.Thm.Fast.ext_le
+#print axioms Dogwood.Thm.Fast.ext_bound
+#print axioms Dogwood.Thm.Fast.isSome_iff_le
+#print axioms Dogwood.Thm.Fast.ext_with_checks
+#print axioms Dogwood.Thm.Fast.AllOK_of_nil
+#print axioms Dogwood.Thm.Fast.AllOK_one
+#print axioms Dogwood.Thm.Fast.bindDom_props
+#print axioms Dogwood.Thm.Fast.domChecks_toList
+#print axioms Dogwood.Thm.Fast.bF_and_split
+#print axioms Dogwood.Thm.Fast.valueSide_mem
+#print axioms Dogwood.Thm.Fast.TN_res
+#print axioms Dogwood.Thm.Fast.pre_TN
+#print axioms Dogwood.Thm.Fast.TN_fresh
+#print axioms Dogwood.Thm.Fast.OwnFv_exist
+#print axioms Dogwood.Thm.Fast.C_of_restricted
+#print axioms Dogwood.Thm.Fast.restricted_of_C
+#print axioms Dogwood.Thm.Fast.FvOK_child
+#print axioms Dogwood.Thm.Fast.ReadOK_iff
+#print axioms Dogwood.Thm.Fast.bArgs_checks
+#print axioms Dogwood.Thm.Fast.bArgs_children
+#print axioms Dogwood.Thm.Fast.cmp_prog_names
+#print axioms Dogwood.Thm.Fast.ReadOK.fvOK
+#print axioms Dogwood.Thm.Fast.bT_fv
+#print axioms Dogwood.Thm.Fast.bF_fv
+#print axioms Dogwood.Thm.Fast.child_hyps
+#print axioms Dogwood.Thm.Fast.bT_safe
+#print axioms Dogwood.Thm.Fast.bF_safe
+#print axioms Dogwood.Thm.Fast.tm_get?_insert
+#print axioms Dogwood.Thm.Fast.hm_getD_insert
+#print axioms Dogwood.Thm.Fast.Levels.get?_insert
+#print axioms Dogwood.Thm.Fast.Watch.get_add
+#print axioms Dogwood.Thm.Fast.J.isSome
+#print axioms Dogwood.Thm.Fast.J.init
+#print axioms Dogwood.Thm.Fast.marks_spec
+#print axioms Dogwood.Thm.Fast.bang_eq
+#print axioms Dogwood.Thm.Fast.bang_set
+#print axioms Dogwood.Thm.Fast.bang_push
+#print axioms Dogwood.Thm.Fast.count_cons'
+#print axioms Dogwood.Thm.Fast.decr_spec
+#print axioms Dogwood.Thm.Fast.initRule_spec
+#print axioms Dogwood.Thm.Fast.initRules_spec
+#print axioms Dogwood.Thm.Fast.countP_le_of_count
+#print axioms Dogwood.Thm.Fast.countP_sub_count
+#print axioms Dogwood.Thm.Fast.eq_of_countP_eq_count
+#print axioms Dogwood.Thm.Fast.toArray_bang
+#print axioms Dogwood.Thm.Fast.J.length_le
+#print axioms Dogwood.Thm.Fast.ext_eq_tgt
+#print axioms Dogwood.Thm.Fast.Inv.final
+#print axioms Dogwood.Thm.Fast.pend_false
+#print axioms Dogwood.Thm.Fast.pend_pop
+#print axioms Dogwood.Thm.Fast.propagate_spec
+#print axioms Dogwood.Thm.Fast.closeRules_get
+#print axioms Dogwood.Thm.Fast.facts_fold
+#print axioms Dogwood.Thm.Fast.close_get
+#print axioms Dogwood.Thm.Fast.Rope.all_iff
+#print axioms Dogwood.Thm.Fast.checks_all_iff
+#print axioms Dogwood.Thm.Fast.solve_iff
+#print axioms Dogwood.Thm.Fast.solveAll_iff
+#print axioms Dogwood.Thm.Fast.allEdges_eq
+#print axioms Dogwood.Thm.Fast.mem_allEdgesAll_cat
+#print axioms Dogwood.Thm.Fast.Env.coll_collect
+#print axioms Dogwood.Thm.Fast.hide_coll
+#print axioms Dogwood.Thm.Fast.bindDom_coll
+#print axioms Dogwood.Thm.Fast.envL_coll
+#print axioms Dogwood.Thm.Fast.envR_coll
+#print axioms Dogwood.Thm.Fast.valueSide_of_left
+#print axioms Dogwood.Thm.Fast.valueSide_of_right
+#print axioms Dogwood.Thm.Fast.occEdges_tags
+#print axioms Dogwood.Thm.Fast.TagsIn.mono
+#print axioms Dogwood.Thm.Fast.TagsIn.app
+#print axioms Dogwood.Thm.Fast.allEdgesAll_of_nil
+#print axioms Dogwood.Thm.Fast.TagsIn.of_occ
+#print axioms Dogwood.Thm.Fast.TagsIn.of_nil
+#print axioms Dogwood.Thm.Fast.TagsIn.conv
+#print axioms Dogwood.Thm.Fast.allEdges_child
+#print axioms Dogwood.Thm.Fast.fvT_tags
+#print axioms Dogwood.Thm.Fast.fvA_tags
+#print axioms Dogwood.Thm.Fast.fvF_tags
+#print axioms Dogwood.Thm.Fast.fvArgs_tags
+#print axioms Dogwood.Thm.Fast.bArgs_tags
+#print axioms Dogwood.Thm.Fast.bT_tags
+#print axioms Dogwood.Thm.Fast.bA_tags
+#print axioms Dogwood.Thm.Fast.bF_tags
+#print axioms Dogwood.Thm.Fast.bindDom_res_out
+#print axioms Dogwood.Thm.Fast.bindDom_res_in
+#print axioms Dogwood.Thm.Fast.CollAt.insert
+#print axioms Dogwood.Thm.Fast.CollAt.hide
+#print axioms Dogwood.Thm.Fast.CollAt.bindDom
+#print axioms Dogwood.Thm.Fast.CollAt.collect
+#print axioms Dogwood.Thm.Fast.CollAt.envL
+#print axioms Dogwood.Thm.Fast.CollAt.envR
+#print axioms Dogwood.Thm.Fast.AtD_append
+#print axioms Dogwood.Thm.Fast.AtD_hidden
+#print axioms Dogwood.Thm.Fast.occEdges_at
+#print axioms Dogwood.Thm.Fast.allEdges_occ
+#print axioms Dogwood.Thm.Fast.fvT_at
+#print axioms Dogwood.Thm.Fast.fvA_at
+#print axioms Dogwood.Thm.Fast.fvF_at
+#print axioms Dogwood.Thm.Fast.fvArgs_at
+#print axioms Dogwood.Thm.Fast.bArgs_at
+#print axioms Dogwood.Thm.Fast.bT_at
+#print axioms Dogwood.Thm.Fast.bA_at
+#print axioms Dogwood.Thm.Fast.bF_at
+#print axioms Dogwood.Thm.Fast.CollLt.mono
+#print axioms Dogwood.Thm.Fast.CollLt.collect
+#print axioms Dogwood.Thm.Fast.CollLt.envL
+#print axioms Dogwood.Thm.Fast.CollLt.envR
+#print axioms Dogwood.Thm.Fast.TblOn.sub
+#print axioms Dogwood.Thm.Fast.bT_good
+#print axioms Dogwood.Thm.Fast.bA_good
+#print axioms Dogwood.Thm.Fast.bF_good
+#print axioms Dogwood.Thm.Fast.modify_bang
+#print axioms Dogwood.Thm.Fast.addAll_spec
+#print axioms Dogwood.Thm.Fast.addEdges_spec
+#print axioms Dogwood.Thm.Fast.addEdgesAll_spec
+#print axioms Dogwood.Thm.Fast.table_good
+#print axioms Dogwood.Thm.Fast.regionOK_isSafe
+#print axioms Dogwood.Thm.Fast.fastIsSafeB_iff
+#print axioms Dogwood.Thm.Fast.fastIsSafeB_eq_isSafeB

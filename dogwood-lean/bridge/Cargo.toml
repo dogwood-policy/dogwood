@@ -15,10 +15,10 @@ description = "Exports Dogwood policy sets, as the in-tree dogwood-language crat
 # observable for the `--frontend` mode.
 dogwood-language = { package = "dogwood-language", path = "../../dogwood-language", features = ["experimental-arithmetic", "frontend-export"] }
 # Pinned exactly so the crate resolves to the Cedar release the Lean side
-# builds on (cedar-spec `v4.14.0`, see `../lakefile.lean`); `conformance/run.sh`
+# builds on (cedar-spec `v4.16.0`, see `../lakefile.lean`); `conformance/run.sh`
 # checks the two agree. `cedar-policy` also reads the lowered rules and the
 # action entities.
-cedar-policy = "=4.14.0"
-cedar-policy-core = "=4.14.0"
+cedar-policy = "=4.16.0"
+cedar-policy-core = "=4.16.0"
 # Cedar's policy JSON (the EST), which the bridge reads, and the JSON it writes.
 serde_json = "1"

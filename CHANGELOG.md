@@ -2,19 +2,89 @@
 
 All notable changes to the Dogwood workspace are documented here.
 
+## 1.3.0 (2026-12-28)
+
+### Added
+
+- **api**: `LoweredPolicySet::temporal_leaf_descriptors`, which has no action
+  argument, returns a `TemporalLeafDescriptor` for every temporal leaf of a
+  lowered set, in rule order and then leaf order. Each has the action scope
+  that its rule declares and the condition text that `temporal_slice` gives
+  for the leaf
+- **temporal**: validation accepts `<`, `<=`, `>` and `>=` between two
+  `decimal`s, and evaluation orders the two by value, as Cedar's `lessThan`
+  does
+- **values**: `Value::order` orders two integers, or two decimals by value
+- **corpus**: the `corpus` feature has eleven new temporal cases, 1216 to
+  1226, that order two decimals. An engine that compares two decimals as text
+  fails each of them
+- **schema**: in an action schema, a list of entity types, a list of an
+  action's parents and a list of an enum's choices can end with a comma, such
+  as `principal: [User, Group,]`. Cedar 4.16 allows it
+
+### Changed
+
+- **temporal** (breaking): in a policy set that you do not validate, an
+  ordering of two decimals compares them by value, where 1.2.1 found it false.
+  A custom `TemporalEngine`, or other code that evaluates temporal conditions
+  itself, must order two decimals by value
+- **temporal**: validation of a `Long` ordered against a `decimal` gives
+  *"comparison requires operands of the same numeric type"*, where 1.2.1 gave
+  *"comparison requires numeric operands on both sides"*
+- **schema**: an action schema can declare an `external` entity type with an
+  enumerated entity type among its ancestors, as Cedar 4.16 allows, where
+  1.2.1 rejected the schema. Validation still rejects a rule against it,
+  because the schema is incomplete
+- **cedar** (breaking): Dogwood requires exactly Cedar 4.16.0 (`cedar-policy`
+  and `cedar-policy-core`), where 1.2.1 required 4.14.0. The `mcp-schema`
+  feature requires exactly `cedar-policy-mcp-schema-generator` 0.9.0 and
+  `mcp-tools-sdk` 0.6.0, where 1.2.1 required 0.7.0 and 0.5.0
+- **lean** (breaking): the formal specification in `dogwood-lean/` and the
+  Lean frontend require Lean 4.36.0, cedar-lean `v4.16.0` and Batteries
+  `v4.36.0`, where 1.2.1 required 4.34.0, `v4.14.0` and `v4.34.0`. The
+  `lean-frontend` feature does not use a prebuilt archive built with Lean
+  4.34.0
+
+### Fixed
+
+- **frontend** (breaking): in the text that a revision hashes and in Dogwood's
+  own messages, the two frontends escape characters as Rust 1.100.1 does,
+  under every Rust compiler. A rule gets a new revision if it contains a
+  character that 1.2.1 escaped differently, in the Lean frontend or with Rust
+  earlier than 1.100
+- **macros**: a `def temporal` body that is only `tp(?t)`, or `(tp(?t))`, is
+  the `tp` condition, where 1.2.1 rejected it as macro-in-macro
+- **macros**: a `def temporal` macro call accepts a `decimal("…")` literal as
+  an argument, where 1.2.1 rejected it as a call to an unknown macro `decimal`
+- **lean frontend**: lowering a policy set takes time linear in its number of
+  policies. 1.2.1 took time quadratic in the number of policies to compute
+  the version hash, to lower the rules and to merge the sets of `lower_many`
+- **lean frontend**: lowering and validation against a schema with many
+  actions take less time. 1.2.1 took time at least quadratic in the number of
+  actions, such as the tools of a schema that `dogwood schema mcp` generates
+- **rust frontend**: lowering against a schema whose action contexts refer to
+  many common types, such as one that `dogwood schema mcp` generates, takes
+  less time. 1.2.1 took time quadratic in the number of tools of such a schema
+- **specification**: the validity check that `dogwood-lean/conformance/run.sh`
+  runs takes less time on long `&&` chains and on schemas with many actions.
+  1.2.1 took time factorial in the length of a chain of `&&` conjuncts, and
+  quadratic in the number of actions
+- **specification**: the evaluator searches the history newest first in
+  `formerly`, `previous` and `since`, which takes less time when the history
+  is much longer than the window. The search takes more time when the only
+  match is the oldest event of a window that covers most of the history
+
 ## 1.2.1 (2026-12-03)
 
 ### Fixed
 
-- **values**: a record whose escape names the type `ipaddr`,
-  `{__extn: {fn: "ipaddr", arg: "…"}}`, is an ordinary record; it was read as
-  an IP address. Cedar names the constructor `ip`, and its JSON has no `ipaddr`
-  function
-- **traces**: `datetime("…")`, `duration("…")`, `ip("…")`, and `decimal("…")`
-  in a trace are extension values only when the argument is exactly one string
-  literal. Text that only starts and ends with a quote, such as
-  `datetime("2024-01-01", "x")` or `datetime("x\")`, is the string it is
-  written as; it was an extension value with a malformed argument, which made
+- **values**: a record `{__extn: {fn: "ipaddr", arg: "…"}}` is an ordinary
+  record, where 1.2.0 read it as an IP address. Cedar's JSON names the IP
+  constructor `ip`, and has no `ipaddr` function
+- **traces**: `datetime("…")`, `duration("…")`, `ip("…")` and `decimal("…")`
+  are extension values only when the argument is exactly one string literal,
+  so `datetime("2024-01-01", "x")` and `datetime("x\")` are strings. 1.2.0
+  read such text as an extension value with a malformed argument, which made
   the request nonconforming
 
 ## 1.2.0 (2026-11-18)

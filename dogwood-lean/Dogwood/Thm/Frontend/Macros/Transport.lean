@@ -196,14 +196,14 @@ theorem inv_aggCall {c : Call} : AggExprKind.toSpec (.call c) ≠ .ok a' := thro
 
 /-- Only a variable projects to a variable. -/
 theorem toSpec_var {t : Term} {x : String} (h : t.toSpec = .ok (.var x)) : t = .var x := by
-  cases t <;> simp [Term.toSpec, bind_eq_ok, pure_eq_ok, map_eq_ok, throw_ne_ok] at h
+  cases t <;> simp [Term.toSpec, bind_eq_ok, pure_eq_ok, throw_ne_ok] at h
   case var => rw [h]
   case scopeField p =>
     unfold Term.toSpec at h
     split at h <;> simp_all [pure_eq_ok, throw_ne_ok]
   case agg a =>
     obtain ⟨sp, k⟩ := a
-    simp [Term.toSpec, map_eq_ok] at h
+    simp [Term.toSpec] at h
 
 end Inversion
 

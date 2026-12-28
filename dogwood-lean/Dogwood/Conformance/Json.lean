@@ -1,4 +1,5 @@
 import Lean.Data.Json
+import Cedar.Spec.Json
 import Dogwood.Conformance.Harness
 import Dogwood.Conformance.JsonSize
 
@@ -205,7 +206,7 @@ def cedarTypeToJson : CedarType → Json
       | .duration => "duration"))]
 termination_by t => sizeOf t
 decreasing_by
-  · simp_wf <;> omega
+  · simp_wf
   · rename_i h
     have := Map.sizeOf_lt_of_value (m := r) h
     have hq : sizeOf q.getType < sizeOf q := by cases q <;> simp [Qualified.getType]
@@ -379,7 +380,7 @@ is on a value read from it by `ctorOfS`, `getObjValS`, `getArrS` or `getArrValS`
 mutual
 
 def termOfJson (j : Json) : Except String Term := do
-  let (c, ⟨a, ha⟩) ← ctorOfS j
+  let (c, ⟨a, _⟩) ← ctorOfS j
   match c with
   | "entity" => .entity <$> arg a "uid"
   | "long" => .long <$> arg a "i"
@@ -404,7 +405,7 @@ termination_by sizeOf j
 decreasing_by all_goals (simp_wf; omega)
 
 def aggregateOfJson (j : Json) : Except String Aggregate := do
-  let (c, ⟨a, ha⟩) ← ctorOfS j
+  let (c, ⟨a, _⟩) ← ctorOfS j
   match c with
   | "count" => do
     let dom ← arg a "domain"
@@ -420,7 +421,7 @@ termination_by sizeOf j
 decreasing_by all_goals (simp_wf; omega)
 
 def formulaOfJson (j : Json) : Except String Formula := do
-  let (c, ⟨a, ha⟩) ← ctorOfS j
+  let (c, ⟨a, _⟩) ← ctorOfS j
   match c with
   | "and" => do
     let ⟨x, _⟩ ← getObjValS a "φ"

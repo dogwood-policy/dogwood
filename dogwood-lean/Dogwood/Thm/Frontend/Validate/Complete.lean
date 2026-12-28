@@ -78,7 +78,7 @@ theorem cedarFindings_nil_noLeaves (hT : l.leafFormulas = .ok T) (hPr : l.provid
   unfold cedarFindings
   by_cases hpol : l.policies = []
   · simp [hpol]
-  rw [if_neg (by simpa using hpol), if_pos (hinc hpol)]
+  rw [ite_eq_right (by simpa using hpol), ite_eq_left (hinc hpol)]
   have hne := envs_ne_of_cedar hpol hcedar
   obtain ⟨-, -, hnd, -, -, -⟩ := namesOnce_spec hA.names
   unfold hasLeaves at hlv
@@ -297,16 +297,16 @@ theorem graftOk_of_reads {tids pids : List String} {C : RecordType} :
     simp only [graftOk]
     split
     · rename_i hc
-      rw [if_pos hc] at h
+      rw [ite_eq_left hc] at h
       simpa using h (true, a) (by simp)
     · rename_i hc
-      rw [if_neg hc] at h
+      rw [ite_eq_right hc] at h
       split
       · rename_i hp
-        rw [if_pos hp] at h
+        rw [ite_eq_left hp] at h
         simpa using h (false, a) (by simp)
       · rename_i hp
-        rw [if_neg hp] at h
+        rw [ite_eq_right hp] at h
         exact graftOk_of_reads e h
   | .lit _, _ | .var _, _ => by simp [graftOk]
   | .ite a b c, h => by
@@ -369,7 +369,7 @@ theorem temporalField_of_read (hn : namesOnce l = true) {k : Nat} {q : Dogwood.S
     ∃ (j : Nat) (f : TemporalField), l.temporal[j]? = some f ∧ l.temporalRules[j]? = some k ∧ f.id = a := by
   obtain ⟨hlen, -, hnd, htr, -, -⟩ := namesOnce_spec hn
   have hc := mem_hoistedReads _ _ _ h
-  simp only [if_true] at hc
+  simp only [ite_true] at hc
   obtain ⟨f, hf, rfl⟩ := List.mem_map.mp (mem_of_contains hc)
   obtain ⟨j, hj⟩ := getElem?_of_mem' hf
   have hjl : j < l.temporalRules.length := by rw [hlen]; exact (List.getElem?_eq_some_iff.mp hj).1
@@ -393,7 +393,7 @@ theorem providerField_of_read (hn : namesOnce l = true) {k : Nat} {q : Dogwood.S
       g.id = a := by
   obtain ⟨-, hlen, hnd, -, hpr, -⟩ := namesOnce_spec hn
   have hc := mem_hoistedReads _ _ _ h
-  simp only [Bool.false_eq_true, if_false] at hc
+  simp only [Bool.false_eq_true, ite_false] at hc
   obtain ⟨g, hg, rfl⟩ := List.mem_map.mp (mem_of_contains hc)
   obtain ⟨j, hj⟩ := getElem?_of_mem' hg
   have hjl : j < l.providerRules.length := by rw [hlen]; exact (List.getElem?_eq_some_iff.mp hj).1
@@ -465,7 +465,7 @@ theorem cedarFindings_nil_leaves (hT : l.leafFormulas = .ok T) (hPr : l.provider
   unfold cedarFindings
   by_cases hpol : l.policies = []
   · simp [hpol]
-  rw [if_neg (by simpa using hpol), if_pos (hinc hpol)]
+  rw [ite_eq_right (by simpa using hpol), ite_eq_left (hinc hpol)]
   have hne := envs_ne_of_cedar hpol hcedar
   obtain ⟨-, -, hnd, -, -, hh⟩ := namesOnce_spec hA.names
   obtain ⟨H, hH⟩ := projected_hoistedTypes (sigs := sigs) hT hPr hA hprovs

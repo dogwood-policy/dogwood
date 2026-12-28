@@ -107,21 +107,21 @@ theorem putBack_of_leafFactsW (hT : ∀ a ∈ T.map Prod.fst, isHoistedName a = 
       · rename_i hcon
         simp only [List.mem_singleton, Prod.mk.injEq] at hm
         obtain ⟨rfl, rfl⟩ := hm
-        rw [if_pos (by simp only [isContext, hcon, Bool.and_self])]
+        rw [ite_eq_left (by simp only [isContext, hcon, Bool.and_self])]
         exact ⟨F₀, by simp [Expr.leafFacts], hG, hF⟩
       · cases hm
     · have hm' : (a, G) ∈ leafFactsW ((T.map Prod.fst).contains ·) G₀ e := by
         cases e with
         | var v => cases v <;> simp_all [isContext, leafFactsW]
         | _ => simp only [leafFactsW] at hm; exact hm
-      rw [if_neg (by simp [hc])]
+      rw [ite_eq_right (by simp [hc])]
       split
       · rename_i hcp
         exfalso
         simp only [Bool.and_eq_true] at hcp
         have := eq_of_isContextProviders hcp.1
         subst this
-        simp only [leafFactsW, htp, Bool.false_eq_true, if_false] at hm'
+        simp only [leafFactsW, htp, Bool.false_eq_true, ite_false] at hm'
         cases hm'
       · obtain ⟨F, h₁, h₂, h₃⟩ := putBack_of_leafFactsW hT htp e F₀ G₀ hl hG hF a G hm'
         exact ⟨F, by simpa [Expr.leafFacts] using h₁, h₂, h₃⟩
@@ -502,9 +502,9 @@ theorem notWhole_of_readsContext (g : Generated) :
     · split at hr
       · split at hr <;> simp_all
       · rename_i hcp hce
-        rw [putBack_getAttr, if_neg (by simp [hce]), if_neg (by simp [hcp])] at h
+        rw [putBack_getAttr, ite_eq_right (by simp [hce]), ite_eq_right (by simp [hcp])] at h
         simp only [Expr.ReadsContext, isContext_putBack' (Bool.eq_false_iff.mpr hce),
-          Bool.false_eq_true, if_false] at h
+          Bool.false_eq_true, ite_false] at h
         exact notWhole_of_readsContext g e h r hr
   | .hasAttr e a, h, r, hr => by
     rw [contextReads_hasAttr] at hr
@@ -512,7 +512,7 @@ theorem notWhole_of_readsContext (g : Generated) :
     · split at hr <;> simp_all
     · rename_i hce
       simp only [putBack, Expr.ReadsContext, isContext_putBack' (Bool.eq_false_iff.mpr hce),
-        Bool.false_eq_true, if_false] at h
+        Bool.false_eq_true, ite_false] at h
       exact notWhole_of_readsContext g e h r hr
   | .extHasAttr e a rest, h, r, hr => by
     rw [contextReads_extHasAttr] at hr
@@ -520,7 +520,7 @@ theorem notWhole_of_readsContext (g : Generated) :
     · split at hr <;> simp_all
     · rename_i hce
       simp only [putBack, Expr.ReadsContext, isContext_putBack' (Bool.eq_false_iff.mpr hce),
-        Bool.false_eq_true, if_false] at h
+        Bool.false_eq_true, ite_false] at h
       exact notWhole_of_readsContext g e h r hr
   | .lit _, _, r, hr | .temporal _, _, r, hr | .provider _, _, r, hr => by simp [contextReads] at hr
   | .unaryApp _ x, h, r, hr => by

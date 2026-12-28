@@ -106,13 +106,13 @@ theorem flatMapM_ok_complete {α β ε : Type} {f : α → Except ε (List β)} 
 /-! ## The events -/
 
 /-- What deriving one declaration's fields on an action reads. -/
-def ctxOf (f : Fragment) (ns : Option String) (id : String) (a : ActionDef) (decl : EventDecl) :
+def ctxOf (f : Decls) (ns : Option String) (id : String) (a : ActionDef) (decl : EventDecl) :
     Ctx :=
   { fragment := f, actionId := id, kind := decl.kind, action := a, home := ns }
 
 /-- One event is the declaration's, on the action: its namespace, action, kind and decision
 flag, and the fields and pins of its field specs. -/
-theorem deriveOne_ok {f : Fragment} {p : List String} {ns : Option String} {id : String}
+theorem deriveOne_ok {f : Decls} {p : List String} {ns : Option String} {id : String}
     {a : ActionDef} {decl : EventDecl} {e : DerivedEvent}
     (h : deriveOne f p ns id a decl = .ok e) :
     e.namespace = p ++ ["Action"] ∧ e.action = id ∧ e.kind = decl.kind ∧
@@ -150,7 +150,7 @@ fragment. -/
 theorem derive_event_mem {dsl : EventSchemaDsl.EventSchema} {f : Fragment}
     {d : DerivedEventSchema} (h : derive dsl f = .ok d) {e : DerivedEvent} (he : e ∈ d.events) :
     ∃ ns nd, (ns, nd) ∈ f ∧ ∃ id a, (id, a) ∈ nd.actions ∧ ∃ decl ∈ dsl.decls,
-      deriveOne f (nsPath ns) ns id a decl = .ok e := by
+      deriveOne (Decls.ofFragment f) (nsPath ns) ns id a decl = .ok e := by
   have hev := (derive_ok h).1
   unfold deriveEvents at hev
   obtain ⟨⟨ns, nd⟩, hmem, zs, hzs, hez⟩ := flatMapM_ok_mem hev he
@@ -163,7 +163,7 @@ theorem derive_event_complete {dsl : EventSchemaDsl.EventSchema} {f : Fragment}
     {d : DerivedEventSchema} (h : derive dsl f = .ok d) {ns : Option String} {nd : NamespaceDef}
     (hns : (ns, nd) ∈ f) {id : String} {a : ActionDef} (ha : (id, a) ∈ nd.actions)
     {decl : EventDecl} (hdecl : decl ∈ dsl.decls) :
-    ∃ e ∈ d.events, deriveOne f (nsPath ns) ns id a decl = .ok e := by
+    ∃ e ∈ d.events, deriveOne (Decls.ofFragment f) (nsPath ns) ns id a decl = .ok e := by
   have hev := (derive_ok h).1
   unfold deriveEvents at hev
   obtain ⟨zs, hzs, hsub⟩ := flatMapM_ok_complete hev hns

@@ -41,7 +41,7 @@ theorem digitChar_value : (d : Nat) → d < 10 → (Nat.digitChar d).toNat - '0'
 theorem ofDigits_toDigits (n : Nat) : ofDigits (Nat.toDigits 10 n) = n := by
   induction n using Nat.strongRecOn with
   | _ n ih =>
-    rw [Nat.toDigits_eq_if (by decide)]
+    rw [Nat.toDigits_eq_ite (by decide)]
     split
     · have := digitChar_value n ‹_›
       simpa [ofDigits] using this

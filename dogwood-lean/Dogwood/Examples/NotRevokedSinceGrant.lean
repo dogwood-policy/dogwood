@@ -177,7 +177,8 @@ theorem leaf_fails_at_36180 : ¬ policySet.LeafHolds ι history 3 φ := by
 /-- The policy set is valid. -/
 theorem policySet_valid : policySet.Valid :=
   onePolicy_valid (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel)
+    (by rw [Dogwood.Thm.leafFindings_eq_isSafeB]; decide +kernel)
 
 /-! ## The decisions -/
 

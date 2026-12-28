@@ -52,6 +52,55 @@ public def canonicalize [LT β] [DecidableLT β] (f : α → β) : List α → L
   | [] => []
   | hd :: tl => insertCanonical f hd (canonicalize f tl)
 
+/--
+Merge two lists. If the ordering relation < on α is strict and both inputs are
+canonical, then the result is canonical.
+-/
+public def mergeCanonical [LT α] [DecidableLT α] : List α → List α → List α
+  | [],      ys      => ys
+  | x :: xs, []      => x :: xs
+  | x :: xs, y :: ys =>
+    if x < y
+    then x :: mergeCanonical xs (y :: ys)
+    else if x > y
+    then y :: mergeCanonical (x :: xs) ys
+    else x :: mergeCanonical xs ys
+termination_by xs ys => xs.length + ys.length
+
+public theorem mem_of_mem_insertCanonical [LT β] [DecidableLT β] {f : α → β} {x y : α} {ys : List α} :
+  x ∈ insertCanonical f y ys → x = y ∨ x ∈ ys
+:= by
+  induction ys with
+  | nil => simp [insertCanonical]
+  | cons hd tl ih =>
+    simp only [insertCanonical]
+    split
+    · simp
+    · split
+      · intro h
+        simp only [List.mem_cons] at h
+        rcases h with h | h
+        · exact Or.inr (List.mem_cons.mpr (Or.inl h))
+        · rcases ih h with h' | h'
+          · exact Or.inl h'
+          · exact Or.inr (List.mem_cons_of_mem _ h')
+      · intro h
+        simp only [List.mem_cons] at h
+        rcases h with h | h
+        · exact Or.inl h
+        · exact Or.inr (List.mem_cons_of_mem _ h)
+
+public theorem mem_of_mem_canonicalize [LT β] [DecidableLT β] {f : α → β} {x : α} {xs : List α} :
+  x ∈ xs.canonicalize f → x ∈ xs
+:= by
+  induction xs with
+  | nil => simp [canonicalize]
+  | cons hd tl ih =>
+    intro h
+    rcases mem_of_mem_insertCanonical h with h' | h'
+    · exact List.mem_cons.mpr (Or.inl h')
+    · exact List.mem_cons_of_mem _ (ih h')
+
 public theorem sizeOf_snd_lt_sizeOf_list {α : Type u} {β : Type v} [SizeOf α] [SizeOf β] {x : α × β} {xs : List (α × β)} :
   x ∈ xs → sizeOf x.snd < 1 + sizeOf xs
 := by

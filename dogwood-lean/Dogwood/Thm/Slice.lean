@@ -448,12 +448,12 @@ theorem subTrace_filter (σ : Trace) (P : TimePoint → Bool) : ∀ m, m ≤ σ.
     -- Every timepoint of the old subsequence lies below `m`.
     have hlt : ∀ i < τ.length, f i < m := fun i hi => ((hf.vis_iff (f i)).mpr ⟨i, hi, rfl⟩).1
     by_cases hp : P σ[m] = true
-    · simp only [hp, if_true]
+    · simp only [hp, ite_true]
       refine ⟨fun i => if i < τ.length then f i else m, ?_, ?_, ?_⟩
       · intro i hi
         simp only [List.length_append, List.length_singleton] at hi
         by_cases hil : i < τ.length
-        · simp only [hil, if_true]
+        · simp only [hil, ite_true]
           rw [List.getElem?_append_left hil]
           exact hf.get i hil
         · have : i = τ.length := by omega
@@ -463,9 +463,9 @@ theorem subTrace_filter (σ : Trace) (P : TimePoint → Bool) : ∀ m, m ≤ σ.
         simp only [List.length_append, List.length_singleton] at hj
         have hil : i < τ.length := by omega
         by_cases hjl : j < τ.length
-        · simp only [hil, hjl, if_true]
+        · simp only [hil, hjl, ite_true]
           exact hf.mono i j hij hjl
-        · simp only [hil, hjl, if_true, if_false]
+        · simp only [hil, hjl, ite_true, ite_false]
           exact hlt i hil
       · intro K
         simp only [List.length_append, List.length_singleton]
@@ -479,12 +479,12 @@ theorem subTrace_filter (σ : Trace) (P : TimePoint → Bool) : ∀ m, m ≤ σ.
             exact ⟨τ.length, by omega, by simp⟩
         · rintro ⟨i, hi, rfl⟩
           by_cases hil : i < τ.length
-          · simp only [hil, if_true]
+          · simp only [hil, ite_true]
             obtain ⟨hK, p, hp', hP⟩ := (hf.vis_iff (f i)).mpr ⟨i, hil, rfl⟩
             exact ⟨by omega, p, hp', hP⟩
-          · simp only [hil, if_false]
+          · simp only [hil, ite_false]
             exact ⟨by omega, σ[m], List.getElem?_eq_getElem hmσ, hp⟩
-    · simp only [hp, Bool.false_eq_true, if_false, List.append_nil]
+    · simp only [hp, Bool.false_eq_true, ite_false, List.append_nil]
       refine ⟨f, hf.get, hf.mono, ?_⟩
       intro K
       constructor

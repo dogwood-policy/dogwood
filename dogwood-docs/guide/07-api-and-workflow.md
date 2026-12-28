@@ -357,6 +357,7 @@ impl Value {
     pub fn extension(constructor: &str, arg: &str) -> Value;   // Cedar extension value, e.g. ("datetime", "2024-01-01T00:00:00Z")
     pub fn dom_eq(&self, other: &Value) -> bool;               // equality of values (below)
     pub fn as_int(&self) -> Option<i64>;                       // integer view; None if not an Int
+    pub fn order(&self, other: &Value) -> Option<Ordering>;    // order of two Ints, or of two decimals (below)
     pub fn is_null(&self) -> bool;
     pub fn canonical(&self) -> Value;                          // the one representative of the value
     pub fn canonical_decimal(spelling: &str) -> Option<String>; // "02.50" -> "2.5"
@@ -373,10 +374,11 @@ The constructors you will use most are `Value::String(s.to_string())` and `Value
 builder.request_context("system", "now", Value::extension("datetime", "2024-01-01T00:00:00Z"))
 ```
 
-Values compare as the specification's Cedar values do (`dom_eq`):
+Values compare and order as the specification's Cedar values do (`dom_eq`, `order`):
 
 - **`Null` is an absent value.** A logged `null` is a field that is not logged: a `*` wildcard does not match it, a variable does not bind to it, and a pin does not file under it. A `null` in the request context or in an entity attribute is absent too, for temporal conditions and for Cedar alike (`context.input has tag` is false for `tag: null`).
 - **Decimals compare by value**: `02.5`, `2.5` and `2.50` are one decimal, in logged values, pins and `decimal("…")` literals.
+- **`order` orders two integers, or two decimals by value**, as Cedar's `lessThan` orders decimals: `9.5` comes before `10.25`. It returns `None` for any other pair, such as an `Int` and a `Decimal`, or a decimal that Cedar does not accept. A temporal condition orders values as `order` does (see [Comparisons](04-temporal-expressions.md#comparisons)).
 - **An array is a set**: `["a", "b"]`, `["b", "a"]` and `["b", "a", "a"]` are one value.
 
 `canonical()` returns the one representative of a value under that equality (decimals respelled, sets sorted and deduplicated, `null` members and elements dropped), and `Event::canonical()` canonicalizes every value of an event; an engine that stores values as text stores this form, so that equal values are stored alike. A canonical event decides exactly as the original does.
@@ -527,7 +529,7 @@ impl TemporalField {
 ```
 
 - **`determining()`** lists the same rules as `reason()`: for an `Allow` every satisfied `permit`, for an explicit `Deny` every satisfied `forbid`, for an implicit or fail-closed `Deny` none. It is sorted by id, so its order does not depend on Cedar's hash set or on rule positions. `reason()` keeps the engine's order.
-- **The revision** is a SHA-256 of the canonical lowered rule: its effect, scope and Cedar condition, with each hoisted leaf's content (pins injected, action scope resolved) in place of its positional name. Spans, comments, formatting, annotations (`@id` included), the rule's position and the id are excluded, and macro binders are alpha-normalized (macro expansion names them by byte offset). So a reorder, an insertion elsewhere, a restyle or a rename keeps the revision, and a semantic edit (a window, an effect, a scope, a predicate, a Cedar condition, or an event-schema pin that changes what a leaf means) changes it. A rule removed and later re-added verbatim gets its old revision back. `(id, revision)` names one rule text exactly.
+- **The revision** is a SHA-256 of the canonical lowered rule: its effect, scope and Cedar condition, with each hoisted leaf's content (pins injected, action scope resolved) in place of its positional name. Spans, comments, formatting, annotations (`@id` included), the rule's position and the id are excluded, and macro binders are alpha-normalized (macro expansion names them by byte offset). So a reorder, an insertion elsewhere, a restyle or a rename keeps the revision, and a semantic edit (a window, an effect, a scope, a predicate, a Cedar condition, or an event-schema pin that changes what a leaf means) changes it. A rule removed and later re-added verbatim gets its old revision back. `(id, revision)` names one rule text exactly. The rule's strings, ids and patterns are written with the escapes of Rust 1.100.1's `escape_debug`, whatever Rust release builds the crate, so the revision does not depend on the compiler.
 - **The version** is the deployment generation and a hash over the sorted `(id, revision)` pairs, the augmented Cedar schema (canonical JSON), the decision kinds and the partition keys. `Response::policy_set()` carries it when the set has stable ids, so each reported `PolicyRef` resolves against the deployment it was decided under. `Authorizer::policy_set_version()` reads the current one under every id source.
 - **Never silently dropped.** With stable ids, a determining (or erroring) policy id that the policy engine reports but the set does not contain is an engine fault: the decision fails closed, a `Deny` with no supporting policies and an error naming the id. Under positional ids such an id is still dropped, as before, so existing deployments keep their behavior.
 - **Erroring policies.** `erroring()` lists the policies that raised an evaluation error (Cedar skips them), with the error. The text of every error is still in `errors()`. It is filled by policy engines that override `PolicyEngine::authorize` (the built-in Cedar engine does).

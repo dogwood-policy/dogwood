@@ -85,8 +85,8 @@ theorem default_event (h : derive defaultEventSchema f = .ok d) {e : DerivedEven
       ((e.kind = "request" ∧ e.decision = true) ∨ (e.kind = "response" ∧ e.decision = false) ∨
         (e.kind = "error" ∧ e.decision = false)) ∧
       e.pins = [callerPrincipalPin] ∧
-      ∃ ins outs, contextSubrecord f a ns "input" = .ok ins ∧
-        (e.kind = "response" → ∃ o, outs = some o ∧ contextSubrecord f a ns "output" = .ok o) ∧
+      ∃ ins outs, contextSubrecord (Decls.ofFragment f) a ns "input" = .ok ins ∧
+        (e.kind = "response" → ∃ o, outs = some o ∧ contextSubrecord (Decls.ofFragment f) a ns "output" = .ok o) ∧
         (e.kind ≠ "response" → outs = none) ∧
         e.fields = defaultTree (principalTypesOf a) (resourceTypesOf a) ins outs := by
   obtain ⟨ns, nd, hns, id, a, ha, decl, hdecl, hone⟩ := derive_event_mem h he

@@ -17,7 +17,7 @@ The proof composes four steps, for a leaf `c` authored as `φ`, with its pins in
 (`c' = injectCond d c`, which projects to `φ.injectPins S`):
 
 1. **The executable form is `c'` itself** (`unorderFree_of_typed`, `unorderCond_eq_self`):
-   typing orders and computes only with `Long`s.
+   typing orders only two `Long`s or two `decimal`s, and computes only with `Long`s.
 2. **The rewrite with every timepoint visible is `c'` with the key's timepoints visible**
    (`rsat_relCond`), both under `RSat`. Without a universal symmetric pin the rewrite is the
    identity and every timepoint is visible to the specification too.
@@ -105,7 +105,7 @@ theorem relativization_correct : RelativizationTheorem := by
       have hr : r = ((relCond (freshPrefix (condNames (injectCond d c))) (mu pins e₀ es)
           (injectCond d c)).run 0).1 := by
         simp only [relativize, hev] at hrel
-        rw [if_neg (by simpa using hne)] at hrel
+        rw [ite_eq_right (by simpa using hne)] at hrel
         simp only [pure, Except.pure, Except.ok.injEq] at hrel
         exact hrel.symm
       subst hr

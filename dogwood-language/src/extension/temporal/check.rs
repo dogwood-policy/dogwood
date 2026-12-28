@@ -318,6 +318,9 @@ fn reject_nested_agg(term: &Term) -> Result<(), String> {
 /// temporal condition — so a binder of any of these names binds something the
 /// term syntax can never read back. Reserving all four mirrors Cedar, where
 /// they are reserved words.
+// The explicit `'static` stays: this constant is inside `verus!`, whose
+// compiler rejects an elided lifetime in a `const` (E0106).
+#[allow(clippy::redundant_static_lifetimes)]
 const RESERVED_BINDER_NAMES: [&'static str; 4] = ["principal", "action", "resource", "context"];
 
 /// Reject a binder whose (concrete) name is a Cedar reserved request variable.
@@ -458,7 +461,7 @@ fn check_conjunct_demands(c: &Condition, rho: &BTreeSet<String>) -> Result<(), S
                 // body, or a compound's operands (and the bodies of the
                 // aggregates among them).
                 return Err(
-                    eq_reads_msg(&bound, &unmet, matches!(value_side, Term::Agg(_)))
+                    eq_reads_msg(&bound, unmet, matches!(value_side, Term::Agg(_)))
                 );
             }
             Ok(())
@@ -490,7 +493,7 @@ fn check_conjunct_demands(c: &Condition, rho: &BTreeSet<String>) -> Result<(), S
                 .find(|v| !anchor_rr.contains(*v) && !rho.contains(*v))
             {
                 return Err(
-                    since_left_msg(&unmet)
+                    since_left_msg(unmet)
                 );
             }
             Ok(())
@@ -922,7 +925,7 @@ fn check_aggregation(
         let name = for_vars[i].name();
         if !free.contains(name) {
             return Err(
-                for_var_absent_msg(&name, for_vars)
+                for_var_absent_msg(name, for_vars)
             );
         }
         i += 1;

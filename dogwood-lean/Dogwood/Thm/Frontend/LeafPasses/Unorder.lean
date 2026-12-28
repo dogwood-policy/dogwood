@@ -230,11 +230,11 @@ theorem scopeSorted_bind {Γ : TpScope} {v : Valuation} {x : String} {ty : Binde
   intro y u hu
   by_cases hy : y = x
   · subst hy
-    simp only [Valuation.bind, if_pos, Option.some.injEq] at hu
+    simp only [Valuation.bind, ite_eq_left, Option.some.injEq] at hu
     subst hu
     simp only [isTimepoint, List.find?_cons, beq_self_eq_true, beq_iff_eq]
     exact hw.symm
-  · simp only [Valuation.bind, if_neg hy] at hu
+  · simp only [Valuation.bind, ite_eq_right hy] at hu
     have hxy : (x == y) = false := by simp [Ne.symm hy]
     simp only [isTimepoint, List.find?_cons, hxy]
     exact hv y u hu
@@ -248,10 +248,10 @@ theorem bindAll_some {v : Valuation} : ∀ {xs : List String} {ws : List TVal}, 
     · exact Or.inl (by simp [hm])
     · by_cases hy : y = x
       · subst hy
-        simp only [Valuation.bind, if_pos, Option.some.injEq] at hb
+        simp only [Valuation.bind, ite_eq_left, Option.some.injEq] at hb
         subst hb
         exact Or.inl (by simp)
-      · simp only [Valuation.bind, if_neg hy] at hb
+      · simp only [Valuation.bind, ite_eq_right hy] at hb
         exact Or.inr ⟨by simp [hy, hn], hb⟩
   | [], _ :: _, hl, _, _, _ => by simp at hl
   | _ :: _, [], hl, _, _, _ => by simp at hl

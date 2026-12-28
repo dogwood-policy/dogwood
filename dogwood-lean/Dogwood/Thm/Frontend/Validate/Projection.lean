@@ -19,7 +19,7 @@ theorem digitChar_toNat : ∀ n, n < 10 → (Nat.digitChar n).toNat = 48 + n := 
 theorem decode_toDigits (n : Nat) : decodeDigits (Nat.toDigits 10 n) = n := by
   induction n using Nat.strongRecOn with
   | ind n ih =>
-    rw [Nat.toDigits_eq_if (by decide)]
+    rw [Nat.toDigits_eq_ite (by decide)]
     split
     · rename_i h
       simp [decodeDigits, digitChar_toNat n h]
@@ -94,28 +94,28 @@ theorem putBack_getAttr (e : Expr) (a : String) :
       cases e <;> simp_all [isContext, isContextProviders]
     by_cases ha : (T.map Prod.fst).contains a = true
     · obtain ⟨φ, hφ⟩ := lookup_eq_some_of_contains ha
-      rw [if_pos (by rw [hc, ha]; rfl)]
-      simp only [putBack, hc, if_true, hφ, hp, Option.getD_some]
+      rw [ite_eq_left (by rw [hc, ha]; rfl)]
+      simp only [putBack, hc, ite_true, hφ, hp, Option.getD_some]
     · have ha' : (T.map Prod.fst).contains a = false := Bool.eq_false_iff.mpr ha
       have hn := lookup_eq_none_of_not_contains ha'
-      rw [if_neg (by rw [hc, ha']; simp), if_neg (by rw [hp]; simp)]
-      simp only [putBack, hc, if_true, hn, hp]
+      rw [ite_eq_right (by rw [hc, ha']; simp), ite_eq_right (by rw [hp]; simp)]
+      simp only [putBack, hc, ite_true, hn, hp]
       rfl
   · have hc' : isContext e = false := Bool.eq_false_iff.mpr hc
-    rw [if_neg (by rw [hc']; simp)]
+    rw [ite_eq_right (by rw [hc']; simp)]
     by_cases hp : isContextProviders e = true
     · by_cases ha : (P.map Prod.fst).contains a = true
       · obtain ⟨c, hcv⟩ := lookup_eq_some_of_contains ha
-        rw [if_pos (by rw [hp, ha]; rfl)]
+        rw [ite_eq_left (by rw [hp, ha]; rfl)]
         simp only [putBack, hc', hp, hcv, Option.getD_some]
         rfl
       · have ha' : (P.map Prod.fst).contains a = false := Bool.eq_false_iff.mpr ha
         have hn := lookup_eq_none_of_not_contains ha'
-        rw [if_neg (by rw [hp, ha']; simp)]
+        rw [ite_eq_right (by rw [hp, ha']; simp)]
         simp only [putBack, hc', hp, hn]
         rfl
     · have hp' : isContextProviders e = false := Bool.eq_false_iff.mpr hp
-      rw [if_neg (by rw [hp']; simp)]
+      rw [ite_eq_right (by rw [hp']; simp)]
       simp only [putBack, hc', hp']
       rfl
 
@@ -350,7 +350,7 @@ theorem leafFacts_putBack_temporal (hT : ∀ a ∈ T.map Prod.fst, isHoistedName
       subst he
       simp only [Expr.leafFacts, List.mem_singleton, Prod.mk.injEq, Sum.inl.injEq] at hm
       obtain ⟨rfl, rfl⟩ := hm
-      exact ⟨a, G₀, hc.2, rfl, by simp only [leafFactsW, hc.2, if_true, List.mem_singleton], hG⟩
+      exact ⟨a, G₀, hc.2, rfl, by simp only [leafFactsW, hc.2, ite_true, List.mem_singleton], hG⟩
     · split at hm
       · simp [Expr.leafFacts] at hm
       · simp only [Expr.leafFacts] at hm
@@ -799,18 +799,18 @@ theorem lowerFrom_putBack (ren : Bool → String → Cedar.Spec.Attr) :
     simp only [renameHoisted, isContext_ofCedar, isContextProviders_ofCedar]
     split
     · rename_i hc
-      rw [if_pos hc] at hr
+      rw [ite_eq_left hc] at hr
       simp only [Expr.lowerFrom]
       rw [h0 (hr 0 (true, a) rfl)]
     · rename_i hc
-      rw [if_neg hc] at hr
+      rw [ite_eq_right hc] at hr
       split
       · rename_i hp
-        rw [if_pos hp] at hr
+        rw [ite_eq_left hp] at hr
         simp only [Expr.lowerFrom]
         rw [h0 (hr 0 (false, a) rfl)]
       · rename_i hp
-        rw [if_neg hp] at hr
+        rw [ite_eq_right hp] at hr
         simp only [Expr.lowerFrom]
         rw [lowerFrom_putBack ren e k hr]
   | .lit _, _, _ | .var _, _, _ => rfl
@@ -1012,7 +1012,7 @@ theorem contextReads_hasAttr (g : Generated) (e : Expr) (a : String) :
   · have := eq_of_isContext hc
     subst this
     simp [contextReads, isContext]
-  · rw [if_neg hc]
+  · rw [ite_eq_right hc]
     cases e with
     | var v => cases v <;> simp_all [contextReads, isContext]
     | _ => rfl
@@ -1024,7 +1024,7 @@ theorem contextReads_extHasAttr (g : Generated) (e : Expr) (a : String) (as : Li
   · have := eq_of_isContext hc
     subst this
     simp [contextReads, isContext]
-  · rw [if_neg hc]
+  · rw [ite_eq_right hc]
     cases e with
     | var v => cases v <;> simp_all [contextReads, isContext]
     | _ => rfl
@@ -1083,29 +1083,29 @@ theorem readsContext_putBack {R : List Cedar.Spec.Attr} (hR : ∀ a ∈ R, isSpe
       · rename_i hc hp
         show if (putBack T P e).isContext then a ∉ R else (putBack T P e).ReadsContext R
         by_cases hpe : isContextProviders e = true
-        · rw [if_pos hpe] at hr
+        · rw [ite_eq_left hpe] at hr
           have := eq_of_isContextProviders hpe
           subst this
           split at hr
           · rename_i hpa
             exfalso; apply hp; simp only [Bool.and_eq_true]; exact ⟨hpe, hpa⟩
           · cases hr
-        · rw [if_neg hpe] at hr
+        · rw [ite_eq_right hpe] at hr
           by_cases hce : isContext e = true
           · have := eq_of_isContext hce
             subst this
-            simp only [isContext, if_true, List.all_cons, List.all_nil, Bool.and_true,
+            simp only [isContext, ite_true, List.all_cons, List.all_nil, Bool.and_true,
               Bool.not_eq_true'] at ha
-            simp only [putBack, Expr.isContext, if_true]
+            simp only [putBack, Expr.isContext, ite_true]
             intro haR
             rw [hR a haR] at ha
             cases ha
-          · rw [if_neg hce] at hr ha
+          · rw [ite_eq_right hce] at hr ha
             have hce' : isContext e = false := Bool.eq_false_iff.mpr hce
             have h1 := isContext_putBack (T := T) (P := P) hce'
             have h2 : (putBack T P e).isContext = false := by
               rw [isContext_eq_isContext]; exact h1
-            rw [if_neg (by simp [h2])]
+            rw [ite_eq_right (by simp [h2])]
             exact readsContext_putBack hR htp e hr ha
   | .hasAttr e a, hr, ha => by
     rw [contextReads_hasAttr] at hr
@@ -1114,17 +1114,17 @@ theorem readsContext_putBack {R : List Cedar.Spec.Attr} (hR : ∀ a ∈ R, isSpe
     by_cases hce : isContext e = true
     · have := eq_of_isContext hce
       subst this
-      simp only [isContext, if_true, List.all_cons, List.all_nil, Bool.and_true,
+      simp only [isContext, ite_true, List.all_cons, List.all_nil, Bool.and_true,
         Bool.not_eq_true'] at ha
-      simp only [putBack, Expr.isContext, if_true]
+      simp only [putBack, Expr.isContext, ite_true]
       intro haR
       rw [hR a haR] at ha
       cases ha
-    · rw [if_neg hce] at hr ha
+    · rw [ite_eq_right hce] at hr ha
       have hce' : isContext e = false := Bool.eq_false_iff.mpr hce
       have h1 := isContext_putBack (T := T) (P := P) hce'
       have h2 : (putBack T P e).isContext = false := by rw [isContext_eq_isContext]; exact h1
-      rw [if_neg (by simp [h2])]
+      rw [ite_eq_right (by simp [h2])]
       exact readsContext_putBack hR htp e hr ha
   | .extHasAttr e a as, hr, ha => by
     rw [contextReads_extHasAttr] at hr
@@ -1133,17 +1133,17 @@ theorem readsContext_putBack {R : List Cedar.Spec.Attr} (hR : ∀ a ∈ R, isSpe
     by_cases hce : isContext e = true
     · have := eq_of_isContext hce
       subst this
-      simp only [isContext, if_true, List.all_cons, List.all_nil, Bool.and_true,
+      simp only [isContext, ite_true, List.all_cons, List.all_nil, Bool.and_true,
         Bool.not_eq_true'] at ha
-      simp only [putBack, Expr.isContext, if_true]
+      simp only [putBack, Expr.isContext, ite_true]
       intro haR
       rw [hR a haR] at ha
       cases ha
-    · rw [if_neg hce] at hr ha
+    · rw [ite_eq_right hce] at hr ha
       have hce' : isContext e = false := Bool.eq_false_iff.mpr hce
       have h1 := isContext_putBack (T := T) (P := P) hce'
       have h2 : (putBack T P e).isContext = false := by rw [isContext_eq_isContext]; exact h1
-      rw [if_neg (by simp [h2])]
+      rw [ite_eq_right (by simp [h2])]
       exact readsContext_putBack hR htp e hr ha
   | .var v, hr, _ => by
     cases v <;> simp_all [contextReads, putBack, Expr.ReadsContext]
@@ -1205,19 +1205,19 @@ theorem renameOk_of_reads (g : Generated) (hT : ∀ a ∈ g.temporal, isHoistedN
     rw [contextAttrs_getAttr, isContext_ofCedar] at ha
     simp only [renameOk]
     by_cases hp : isContextProvidersC e = true
-    · rw [if_pos hp] at hr
+    · rw [ite_eq_left hp] at hr
       have hc : isContextC e = false := by
         cases e with
         | var v => simp [isContextProvidersC] at hp
         | _ => rfl
-      rw [if_neg (by simp [hc])]
+      rw [ite_eq_right (by simp [hc])]
       split at hr
-      · rename_i hpa; rw [if_pos (by rw [hp, hpa]; rfl)]
+      · rename_i hpa; rw [ite_eq_left (by rw [hp, hpa]; rfl)]
       · cases hr
-    · rw [if_neg hp] at hr
+    · rw [ite_eq_right hp] at hr
       by_cases hc : isContextC e = true
-      · rw [if_pos hc] at hr ha
-        rw [if_pos hc]
+      · rw [ite_eq_left hc] at hr ha
+        rw [ite_eq_left hc]
         simp only [List.all_cons, List.all_nil, Bool.and_true] at ha
         by_cases ht : g.temporal.contains a = true
         · rw [ht]; rfl
@@ -1232,8 +1232,8 @@ theorem renameOk_of_reads (g : Generated) (hT : ∀ a ∈ g.temporal, isHoistedN
           have hne' : (a != "providers") = true := by simp [hne]
           rw [ht', hne']
           simpa using ha
-      · rw [if_neg hc] at hr ha
-        rw [if_neg hc, if_neg (by simp [hp])]
+      · rw [ite_eq_right hc] at hr ha
+        rw [ite_eq_right hc, ite_eq_right (by simp [hp])]
         exact renameOk_of_reads g hT htp e hr ha
   | .hasAttr e a, hr, ha => by
     simp only [Expr.ofCedar] at hr ha
@@ -1241,8 +1241,8 @@ theorem renameOk_of_reads (g : Generated) (hT : ∀ a ∈ g.temporal, isHoistedN
     rw [contextAttrs_hasAttr, isContext_ofCedar] at ha
     simp only [renameOk]
     by_cases hc : isContextC e = true
-    · rw [if_pos hc] at hr ha
-      rw [if_pos hc]
+    · rw [ite_eq_left hc] at hr ha
+      rw [ite_eq_left hc]
       simp only [List.all_cons, List.all_nil, Bool.and_true] at ha
       have hh : isHoistedName a = false := by
         by_contra hh
@@ -1257,8 +1257,8 @@ theorem renameOk_of_reads (g : Generated) (hT : ∀ a ∈ g.temporal, isHoistedN
       have hne' : (a != "providers") = true := by simp [hne]
       rw [ht, hne']
       simpa using ha
-    · rw [if_neg hc] at hr ha
-      rw [if_neg hc]
+    · rw [ite_eq_right hc] at hr ha
+      rw [ite_eq_right hc]
       exact renameOk_of_reads g hT htp e hr ha
   | .extHasAttr e a as, hr, ha => by
     simp only [Expr.ofCedar] at hr ha
@@ -1266,8 +1266,8 @@ theorem renameOk_of_reads (g : Generated) (hT : ∀ a ∈ g.temporal, isHoistedN
     rw [contextAttrs_extHasAttr, isContext_ofCedar] at ha
     simp only [renameOk]
     by_cases hc : isContextC e = true
-    · rw [if_pos hc] at hr ha
-      rw [if_pos hc]
+    · rw [ite_eq_left hc] at hr ha
+      rw [ite_eq_left hc]
       simp only [List.all_cons, List.all_nil, Bool.and_true] at ha
       have hh : isHoistedName a = false := by
         by_contra hh
@@ -1282,8 +1282,8 @@ theorem renameOk_of_reads (g : Generated) (hT : ∀ a ∈ g.temporal, isHoistedN
       have hne' : (a != "providers") = true := by simp [hne]
       rw [ht, hne']
       simpa using ha
-    · rw [if_neg hc] at hr ha
-      rw [if_neg hc]
+    · rw [ite_eq_right hc] at hr ha
+      rw [ite_eq_right hc]
       have hre := renameOk_of_reads g hT htp e hr ha
       -- The operand is not `context.providers`: the check rejects a read of it, since
       -- `providers` is not a temporal leaf's name.
@@ -1293,7 +1293,7 @@ theorem renameOk_of_reads (g : Generated) (hT : ∀ a ∈ g.temporal, isHoistedN
         · exfalso
           unfold isContextProvidersC at hpe
           split at hpe
-          · simp only [renameOk, isContextC, if_true, bne_self_eq_false, Bool.false_and,
+          · simp only [renameOk, isContextC, ite_true, bne_self_eq_false, Bool.false_and,
               Bool.or_false] at hre
             rw [htp] at hre
             cases hre
@@ -1508,11 +1508,11 @@ theorem lookup_map_update {a id : String} (h : a ≠ id) (c : List Guard) :
     show List.lookup a ((if k == id then (k, c) else (k, v)) ::
       List.map (fun (k, v) => if k == id then (k, c) else (k, v)) acc) = List.lookup a ((k, v) :: acc)
     by_cases hk : (k == id) = true
-    · rw [if_pos hk]
+    · rw [ite_eq_left hk]
       have hk' : k = id := by simpa using hk
       have hak : (a == k) = false := by rw [hk']; simpa using h
       simp only [List.lookup, hak]; exact ih
-    · rw [if_neg hk]
+    · rw [ite_eq_right hk]
       simp only [List.lookup]
       cases hak : a == k
       · exact ih
@@ -1590,7 +1590,7 @@ theorem lookup_filter {β : Type} {a : String} (q : String → Bool) :
     · subst hak
       by_cases hq : q a = true
       · rw [List.filter_cons_of_pos (p := fun x : String × β => q x.1) hq]; simp [List.lookup, hq]
-      · rw [List.filter_cons_of_neg (p := fun x : String × β => q x.1) hq, ih, if_neg hq, if_neg hq]
+      · rw [List.filter_cons_of_neg (p := fun x : String × β => q x.1) hq, ih, ite_eq_right hq, ite_eq_right hq]
     · have h1 : (a == k) = false := by simpa using hak
       by_cases hqk : q k = true
       · rw [List.filter_cons_of_pos (p := fun x : String × β => q x.1) hqk]

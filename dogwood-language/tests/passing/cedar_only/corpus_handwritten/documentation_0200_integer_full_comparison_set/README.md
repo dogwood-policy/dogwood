@@ -26,9 +26,10 @@ effective permit shape is "in [1, 1000] and not 777".
 
 ## Contrast with `decimal`
 
-Decimal fields - for example `context.output.proceeds` on
-`SellShares` - support **only** `==` and `!=`. Writing
-`context.output.proceeds < decimal("100.0")` would fail
-type-checking. When you need ordered comparisons, model the field
-as `Long` (as `shares` is here) or aggregate decimals into a sum
-inside a temporal clause and compare the sum for equality.
+In a Cedar expression, `==` and `!=` are the only operators on a
+decimal field, for example `context.output.proceeds` on
+`SellShares`. Writing `context.output.proceeds < decimal("100.0")`
+there fails type-checking. To order a decimal there, use the
+decimal methods, such as
+`context.output.proceeds.lessThan(decimal("100.0"))`. Inside
+`temporal { … }`, `<`, `<=`, `>` and `>=` order two decimals.

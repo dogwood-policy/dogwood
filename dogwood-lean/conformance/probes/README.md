@@ -6,8 +6,9 @@ schema, with `request` the decision kind and the universal `callerPrincipal` pin
 `policy.dw` whose first comment says what it probes. The validity and runtime probes share one
 action schema: `OAuthUser` principals with a required `id` and a required `level`, `Gateway`
 resources, a `Login` action, and a `Read` action whose `input` record has a required `user` and
-an optional `note` and `level`. The probes of field names that hold a `.`, and those of fields of
-an extension type, have a schema of their own. `conformance/probegen.py` writes them.
+an optional `note` and `level`. The probes of field names that hold a `.`, those of fields of an
+extension type, and those of decimal orderings have a schema of their own.
+`conformance/probegen.py` writes them.
 
 ## Traces whose times do not strictly increase
 
@@ -102,6 +103,16 @@ compared there, stage by stage; the others here, end to end.
 | `lowering_declared_hoisted_name` | `Read` declares `policy_0__temporal_0: Bool` | reject it at lowering, whatever the attribute's type |
 | `lowering_declared_providers_record` | `Read` declares a `providers` record | reject it at lowering |
 
+## Decimal orderings
+
+These probes have a schema of their own: a `Login` input with a `decimal` `limit`, and a `Read`
+input with a `decimal` `amount`.
+
+| Probe | The rule and the trace | Both |
+|---|---|---|
+| `validation_long_decimal_ordered` | `context.input.amount <= 5`, a `decimal` against a `Long` | reject it (comparison operands) |
+| `runtime_decimal_ordering_values` | `context.input.amount <= m`, with `m` the `limit` of an earlier `Login` response for the same user; negative values, the two ends of the `decimal` range, `-0.0` against `0.0`, and `7.5` against `007.50` | order the decimals by value, and decide alike at each `Read` |
+
 ## Runtime conformance
 
 | Probe | The data | The specification | The crate |
@@ -163,6 +174,6 @@ all follow. All agree.
 | Probe | The input | Both |
 |---|---|---|
 | `validation_external_declarations` | the action schema declares `external entity Remote in [Gateway]` and `external action "Outside"` | reject the rule (Cedar: `schema is incomplete: … are declared `external` but not defined`; the specification's `complete`) |
-| `lowering_external_enum_ancestor` | `external entity Remote in [Application]` with `Application` enumerated | reject the schema at lowering |
+| `lowering_external_enum_ancestor` | `external entity Remote in [Application]` with `Application` enumerated | accept the schema (Cedar 4.16), and reject the rule (Cedar: `schema is incomplete`; Dogwood: an enumerated ancestor) |
 | `runtime_extended_has` | `context.input has meta.tag && context.input.meta.tag == "ok"`, one extended `has` | allow alice's `Read` with the tag after her login, deny it without |
 | `runtime_extended_has_reserved` | `context.input has meta.if`, a path with a reserved word, lowered to the conjunction | allow alice's `Read` with the attribute after her login, deny it without |

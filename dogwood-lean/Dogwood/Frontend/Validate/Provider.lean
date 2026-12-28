@@ -375,6 +375,21 @@ def providerCtx (S : Schema) (f : LoweredProviderField) : ProviderCtx where
   principal := f.principal
   resource := f.resource
 
+/-- `providerCtx`, with the target actions found by `targetEntries` (`action?` scans the schema's
+actions for each). -/
+def providerCtxImpl (S : Schema) (f : LoweredProviderField) : ProviderCtx :=
+  { schema := S
+    key := f.invocation.key
+    names := f.entityTypeNames
+    targets := targetEntries S f.targetActions
+    principal := f.principal
+    resource := f.resource }
+
+@[csimp]
+theorem providerCtx_eq_impl : @providerCtx = @providerCtxImpl := by
+  funext S f
+  simp only [providerCtx, providerCtxImpl, targetEntries_eq]
+
 /-- Every finding of the provider dialect on one leaf. -/
 def providerLeafFindings (S : Schema) (f : LoweredProviderField) : List String :=
   let key := f.invocation.key

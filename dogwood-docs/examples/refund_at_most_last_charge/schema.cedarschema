@@ -1,0 +1,10 @@
+namespace Shop {
+  entity Agent;
+  entity Store;
+  type SystemContext = { sessionId: String };
+  action "lookup_customer" appliesTo { principal: [Agent], resource: [Store],
+    context: { input: { customerId: String }, output?: { last_charge: decimal },
+               system: SystemContext } };
+  action "refund" appliesTo { principal: [Agent], resource: [Store],
+    context: { input: { customerId: String, amount: decimal }, system: SystemContext } };
+}

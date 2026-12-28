@@ -117,6 +117,10 @@ theorem Formula.WellTyped.horizon_le (hM : 0 ≤ C.maxWindow) : {Γ : Bindings} 
     simp only [Formula.horizon, Formula.depth]
     exact max_le_max_mul (Int.mul_nonneg hM (Int.natCast_nonneg _))
       (Term.Typed.horizon_le hM hl) (Term.Typed.horizon_le hM hr)
+  | _, _, .ordDecimal _ hl hr => by
+    simp only [Formula.horizon, Formula.depth]
+    exact max_le_max_mul (Int.mul_nonneg hM (Int.natCast_nonneg _))
+      (Term.Typed.horizon_le hM hl) (Term.Typed.horizon_le hM hr)
   | _, _, .exist _ h => by
     simp only [Formula.horizon, Formula.depth]; exact Formula.WellTyped.horizon_le hM h
   | _, _, .tp _ => by simp [Formula.horizon, Formula.depth]

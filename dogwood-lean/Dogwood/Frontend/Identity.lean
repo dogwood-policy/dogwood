@@ -1,6 +1,7 @@
 import Dogwood.Frontend.Types
 import Dogwood.Frontend.Identity.Sha256
 import Dogwood.Frontend.Escape
+import Dogwood.Frontend.Index
 
 /-!
 # Rule identity (WP5)
@@ -278,6 +279,17 @@ def targets (t : List (String × String)) : String :=
   let items := (t.map fun (ns, id) => action ns id).mergeSort fun a b => decide (a ≤ b)
   "(" ++ " ".intercalate items.eraseDups ++ ")"
 
+/-- `targets`, with the duplicates removed with a hash set (`List.eraseDups` compares each item
+with every one kept before it). -/
+def targetsImpl (t : List (String × String)) : String :=
+  let items := (t.map fun (ns, id) => action ns id).mergeSort fun a b => decide (a ≤ b)
+  "(" ++ " ".intercalate (Index.eraseDupsImpl items) ++ ")"
+
+@[csimp]
+theorem targets_eq_impl : @targets = @targetsImpl := by
+  funext t
+  simp only [targets, targetsImpl, Index.eraseDupsImpl_eq]
+
 def scopeConstraint : ScopeConstraint → String
   | .any => "(any)"
   | .isType t => "(is " ++ q t ++ ")"
@@ -337,7 +349,7 @@ def leafTag : String := "dogwood-temporal-leaf/1"
 /-- The revision of one rule: SHA-256 over the tag, its canonical Cedar text, quoted, and each of
 its leaves as `"name" encoding`, one per line (crate `rule_revision`). -/
 def ruleRevision (canonicalCedar : String) (leaves : List (String × String)) : String :=
-  Sha256.hex (revisionTag ++ "\n" ++ q canonicalCedar ++ "\n" ++
+  Sha256.hexFast (revisionTag ++ "\n" ++ q canonicalCedar ++ "\n" ++
     String.join (leaves.map fun (name, enc) => q name ++ " " ++ enc ++ "\n"))
 
 /-- Each rule's revision, from its canonical Cedar text and its leaves. -/
@@ -347,7 +359,7 @@ def ruleRevisions (canonical : List String) (leaves : List (List (String × Stri
 /-- The content hash of a temporal leaf of the lowered set: SHA-256 over the tag and the leaf's
 canonical encoding, the same parts as `canonicalContextField` (crate `temporal_field_hash`). -/
 def contentHash (f : TemporalField) : String :=
-  Sha256.hex (leafTag ++ "\n" ++ "(temporal (action " ++ scopedAction f.action ++ ") (targets " ++
+  Sha256.hexFast (leafTag ++ "\n" ++ "(temporal (action " ++ scopedAction f.action ++ ") (targets " ++
     targets f.targetActions ++ ") (principal " ++ scopeConstraint f.principal ++ ") (resource " ++
     scopeConstraint f.resource ++ ") (condition " ++ canonicalCondition f.condition.condition ++ "))")
 

@@ -579,7 +579,7 @@ fn check_one_field_path(
 
 /// Render an action reference as its predicate form for a diagnostic.
 fn action_display(action: &ActionRef) -> String {
-    let id = cedar_policy_core::ast::Eid::new(action.id.as_str()).escaped();
+    let id = crate::escape::escape_debug(action.id.as_str());
     match &action.namespace {
         Some(ns) => format!("{ns}::Action::\"{id}\""),
         None => format!("Action::\"{id}\""),
@@ -836,9 +836,9 @@ fn shown_full(arg: &Arg, env: &RequestEnv<'_>) -> Option<String> {
 fn render_arg(arg: &Arg) -> String {
     match arg {
         Arg::Field(path) => crate::field_path::join(path),
-        Arg::String(s) => format!("{s:?}"),
+        Arg::String(s) => crate::escape::debug_str(s),
         Arg::Integer(i) => i.to_string(),
-        Arg::Decimal(d) => format!("decimal({d:?})"),
+        Arg::Decimal(d) => format!("decimal({})", crate::escape::debug_str(d)),
         Arg::Bool(b) => b.to_string(),
         Arg::Set(items) => format!(
             "[{}]",

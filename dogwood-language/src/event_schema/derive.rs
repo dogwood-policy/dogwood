@@ -19,12 +19,12 @@
 //! This pass reads the action schema but consults nothing else; it is the
 //! only place the symbolic DSL selectors meet a real schema.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use cedar_policy_core::extensions::Extensions;
 use cedar_policy_core::validator::RawName;
 use cedar_policy_core::validator::json_schema::{
-    ActionType, Fragment, RecordType, Type, TypeVariant,
+    ActionType, CommonType, Fragment, RecordType, Type, TypeVariant,
 };
 use smol_str::SmolStr;
 
@@ -265,9 +265,25 @@ impl DerivedEventSchema {
 pub fn derive(schema: &EventSchema, action_schema_src: &str) -> Result<DerivedEventSchema, String> {
     #[cfg(test)]
     crate::api::stage_probe::enter("derive");
+    derive_with(schema, action_schema_src, indexed)
+}
+
+/// The index of `fragment` ([`SchemaIndex::new`]).
+fn indexed(fragment: &Fragment<RawName>) -> SchemaIndex<'_> {
+    SchemaIndex::new(fragment)
+}
+
+/// [`derive()`], resolving names through the index `index_of` builds (the test-only reference
+/// derivation passes `SchemaIndex::scanning`).
+fn derive_with(
+    schema: &EventSchema,
+    action_schema_src: &str,
+    index_of: for<'a> fn(&'a Fragment<RawName>) -> SchemaIndex<'a>,
+) -> Result<DerivedEventSchema, String> {
     let (fragment, _warnings) =
         Fragment::<RawName>::from_cedarschema_str(action_schema_src, Extensions::all_available())
             .map_err(|e| format!("parse action schema: {e}"))?;
+    let index = index_of(&fragment);
 
     let mut events = Vec::new();
     for (ns_key, ns_def) in &fragment.0 {
@@ -280,14 +296,7 @@ pub fn derive(schema: &EventSchema, action_schema_src: &str) -> Result<DerivedEv
         };
         for (action_id, action) in &ns_def.actions {
             for decl in &schema.decls {
-                let event = derive_one(
-                    decl,
-                    &ns_path,
-                    action_id.as_str(),
-                    action,
-                    ns_key,
-                    &fragment,
-                )?;
+                let event = derive_one(decl, &ns_path, action_id.as_str(), action, ns_key, &index)?;
                 events.push(event);
             }
         }
@@ -309,7 +318,7 @@ fn derive_one(
     action_id: &str,
     action: &ActionType<RawName>,
     home_ns: &Option<cedar_policy_core::ast::Name>,
-    fragment: &Fragment<RawName>,
+    index: &SchemaIndex<'_>,
 ) -> Result<DerivedEvent, String> {
     // The full action-entity path: namespace segments + the `Action`
     // entity-type segment Cedar names actions under.
@@ -324,7 +333,7 @@ fn derive_one(
         &decl.kind,
         action,
         home_ns,
-        fragment,
+        index,
         &mut pins,
     )?;
 
@@ -351,7 +360,7 @@ fn derive_fields(
     kind: &str,
     action: &ActionType<RawName>,
     home_ns: &Option<cedar_policy_core::ast::Name>,
-    fragment: &Fragment<RawName>,
+    index: &SchemaIndex<'_>,
     pins: &mut Vec<Pin>,
 ) -> Result<BTreeMap<String, DerivedFieldNode>, String> {
     let mut fields: BTreeMap<String, DerivedFieldNode> = BTreeMap::new();
@@ -364,13 +373,12 @@ fn derive_fields(
         match spec {
             FieldSpec::Spread { selector, .. } => {
                 let (group, members) = match selector {
-                    Selector::Inputs => (
-                        "input",
-                        context_subrecord(action, home_ns, fragment, "input")?,
-                    ),
+                    Selector::Inputs => {
+                        ("input", context_subrecord(action, home_ns, index, "input")?)
+                    }
                     Selector::Outputs => (
                         "output",
-                        context_subrecord(action, home_ns, fragment, "output")?,
+                        context_subrecord(action, home_ns, index, "output")?,
                     ),
                     Selector::PrincipalType | Selector::ResourceType => {
                         return Err(format!(
@@ -385,7 +393,7 @@ fn derive_fields(
                 // group and a named field may never share a top-level name,
                 // regardless of declaration order.
                 if fields.contains_key(group) {
-                    let action_id_display = cedar_policy_core::ast::Eid::new(action_id).escaped();
+                    let action_id_display = crate::escape::escape_debug(action_id);
                     return Err(format!(
                         "the `{group}` field group produced by `...{}(A)` (on \
                          `{action_id_display}::{kind}`) collides with another field named `{group}`; a \
@@ -434,7 +442,7 @@ fn derive_fields(
                         kind,
                         action,
                         home_ns,
-                        fragment,
+                        index,
                         pins,
                     )?),
                 };
@@ -455,7 +463,7 @@ fn derive_fields(
                 // otherwise it is a duplicate field. Either way names are
                 // unique at a level.
                 if fields.contains_key(name) {
-                    let action_id_display = cedar_policy_core::ast::Eid::new(action_id).escaped();
+                    let action_id_display = crate::escape::escape_debug(action_id);
                     if spread_names.contains(name) {
                         return Err(format!(
                             "event-schema field `{name}` (injected on `{action_id_display}::{kind}`) \
@@ -511,11 +519,11 @@ fn entity_type_names(types: &[RawName]) -> Vec<String> {
 ///
 /// `home_ns` is the namespace the action lives in — where bare (unqualified)
 /// common-type references resolve; qualified references (`Shared::Addr`)
-/// resolve in their named namespace, looked up in `fragment`.
+/// resolve in their named namespace, looked up in the schema `index`.
 fn context_subrecord(
     action: &ActionType<RawName>,
     home_ns: &Option<cedar_policy_core::ast::Name>,
-    fragment: &Fragment<RawName>,
+    index: &SchemaIndex<'_>,
     attr: &str,
 ) -> Result<BTreeMap<String, DerivedFieldNode>, String> {
     let Some(applies_to) = action.applies_to.as_ref() else {
@@ -523,8 +531,7 @@ fn context_subrecord(
     };
     // The context itself is a record (or a common-type ref to one). Its
     // members resolve in the namespace the context record was declared in.
-    let Some((ctx_record, ctx_ns)) =
-        resolve_to_record(&applies_to.context.0, home_ns, fragment, 0)?
+    let Some((ctx_record, ctx_ns)) = resolve_to_record(&applies_to.context.0, home_ns, index, 0)?
     else {
         return Ok(BTreeMap::new());
     };
@@ -537,7 +544,7 @@ fn context_subrecord(
     // type (unusual) yields no fields. `nodes` is a shared budget across the
     // whole sub-tree (see [`MAX_RECORD_NODES`]).
     let mut nodes = 0usize;
-    match type_to_node(&sub_attr.ty, &ctx_ns, fragment, 0, &mut nodes)? {
+    match type_to_node(&sub_attr.ty, &ctx_ns, index, 0, &mut nodes)? {
         DerivedFieldNode::Group(members) => Ok(members),
         DerivedFieldNode::Leaf(_) => Ok(BTreeMap::new()),
     }
@@ -588,7 +595,7 @@ const MAX_RECORD_NODES: usize = 10_000;
 fn type_to_node(
     ty: &Type<RawName>,
     home_ns: &Option<cedar_policy_core::ast::Name>,
-    fragment: &Fragment<RawName>,
+    index: &SchemaIndex<'_>,
     depth: usize,
     nodes: &mut usize,
 ) -> Result<DerivedFieldNode, String> {
@@ -605,18 +612,146 @@ fn type_to_node(
              the action schema likely has a type whose nesting fans out exponentially"
         ));
     }
-    match resolve_to_record(ty, home_ns, fragment, depth)? {
+    match resolve_to_record(ty, home_ns, index, depth)? {
         Some((record, rec_ns)) => {
             let mut members: BTreeMap<String, DerivedFieldNode> = BTreeMap::new();
             for (name, attr) in record.attributes.iter() {
                 members.insert(
                     name.to_string(),
-                    type_to_node(&attr.ty, &rec_ns, fragment, depth + 1, nodes)?,
+                    type_to_node(&attr.ty, &rec_ns, index, depth + 1, nodes)?,
                 );
             }
             Ok(DerivedFieldNode::Group(members))
         }
         None => Ok(DerivedFieldNode::Leaf(FieldType::Cedar(render_type(ty)))),
+    }
+}
+
+/// The parsed action schema, with each namespace's common types and entity types indexed by
+/// name, so that [`resolve_to_record`] looks a reference up instead of scanning the namespace.
+///
+/// A name is compared as before, as the text of the declaration's identifier
+/// (`id.to_string()`); an identifier's text is its identity (`UnreservedId` and `CommonTypeId`
+/// compare and display as the underlying string), and Cedar rejects a namespace that declares a
+/// common type or an entity type twice, so each text names exactly one declaration.
+struct SchemaIndex<'a> {
+    fragment: &'a Fragment<RawName>,
+    common_types:
+        HashMap<Option<cedar_policy_core::ast::Name>, HashMap<String, &'a CommonType<RawName>>>,
+    entity_types: HashMap<Option<cedar_policy_core::ast::Name>, HashSet<String>>,
+    /// Test-only: look names up by scanning the namespace, as derivation did before the index
+    /// (the reference the index is tested against).
+    #[cfg(test)]
+    scan: bool,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Test-only: what the indexed lookups on this thread did, as `[common-type lookups,
+    /// common-type hits, entity-type lookups, entity-type hits]`, so the equivalence tests can
+    /// check that they exercise the lookups.
+    static LOOKUPS: std::cell::Cell<[usize; 4]> = const { std::cell::Cell::new([0; 4]) };
+}
+
+/// Test-only: count an indexed lookup of kind `kind` (0: common type, 2: entity type).
+#[cfg(test)]
+fn count_lookup(kind: usize, hit: bool) {
+    LOOKUPS.with(|c| {
+        let mut n = c.get();
+        n[kind] += 1;
+        if hit {
+            n[kind + 1] += 1;
+        }
+        c.set(n);
+    });
+}
+
+impl<'a> SchemaIndex<'a> {
+    fn new(fragment: &'a Fragment<RawName>) -> SchemaIndex<'a> {
+        let mut common_types = HashMap::new();
+        let mut entity_types = HashMap::new();
+        for (ns, def) in &fragment.0 {
+            let mut names: HashMap<String, &'a CommonType<RawName>> = HashMap::new();
+            for (id, ct) in &def.common_types {
+                names.entry(id.as_ref().to_string()).or_insert(ct);
+            }
+            common_types.insert(ns.clone(), names);
+            entity_types.insert(
+                ns.clone(),
+                def.entity_types.keys().map(|id| id.to_string()).collect(),
+            );
+        }
+        SchemaIndex {
+            fragment,
+            common_types,
+            entity_types,
+            #[cfg(test)]
+            scan: false,
+        }
+    }
+
+    /// Test-only: the reference, which scans each namespace on every lookup.
+    #[cfg(test)]
+    fn scanning(fragment: &'a Fragment<RawName>) -> SchemaIndex<'a> {
+        SchemaIndex {
+            scan: true,
+            ..SchemaIndex::new(fragment)
+        }
+    }
+
+    /// Whether the schema declares the namespace `ns`.
+    fn declares_namespace(&self, ns: &Option<cedar_policy_core::ast::Name>) -> bool {
+        self.fragment.0.contains_key(ns)
+    }
+
+    /// The common type named `basename` in the namespace `ns`.
+    fn common_type(
+        &self,
+        ns: &Option<cedar_policy_core::ast::Name>,
+        basename: &str,
+    ) -> Option<&'a CommonType<RawName>> {
+        #[cfg(test)]
+        if self.scan {
+            return self
+                .fragment
+                .0
+                .get(ns)?
+                .common_types
+                .iter()
+                .find(|(id, _)| id.as_ref().to_string() == *basename)
+                .map(|(_, ct)| ct);
+        }
+        let found = self
+            .common_types
+            .get(ns)
+            .and_then(|names| names.get(basename))
+            .copied();
+        #[cfg(test)]
+        count_lookup(0, found.is_some());
+        found
+    }
+
+    /// Whether the namespace `ns` declares an entity type named `basename`.
+    fn declares_entity_type(
+        &self,
+        ns: &Option<cedar_policy_core::ast::Name>,
+        basename: &str,
+    ) -> bool {
+        #[cfg(test)]
+        if self.scan {
+            return self.fragment.0.get(ns).is_some_and(|def| {
+                def.entity_types
+                    .keys()
+                    .any(|id| id.to_string() == *basename)
+            });
+        }
+        let found = self
+            .entity_types
+            .get(ns)
+            .is_some_and(|names| names.contains(basename));
+        #[cfg(test)]
+        count_lookup(2, found);
+        found
     }
 }
 
@@ -659,7 +794,7 @@ type ResolvedRecord<'a> = (
 fn resolve_to_record<'a>(
     ty: &'a Type<RawName>,
     home_ns: &Option<cedar_policy_core::ast::Name>,
-    fragment: &'a Fragment<RawName>,
+    index: &SchemaIndex<'a>,
     depth: usize,
 ) -> Result<Option<ResolvedRecord<'a>>, String> {
     if depth > MAX_RECORD_DEPTH {
@@ -730,29 +865,21 @@ fn resolve_to_record<'a>(
                 // A namespace not in the schema declares nothing: a primitive
                 // or entity reference (`String`, an entity type) legitimately
                 // has no common-type entry.
-                let Some(ns_def) = fragment.0.get(target_ns) else {
+                if !index.declares_namespace(target_ns) {
                     continue;
-                };
+                }
                 namespace_found = true;
                 // Resolve the referenced common type's own type — recursing
                 // in *its* namespace, so a common type defined in terms of
                 // another common type chains correctly. The alias hop counts
                 // against the depth cap so a cyclic alias errors cleanly.
-                if let Some((_, ct)) = ns_def
-                    .common_types
-                    .iter()
-                    .find(|(id, _)| id.as_ref().to_string() == *basename)
-                {
-                    return resolve_to_record(&ct.ty, target_ns, fragment, depth + 1);
+                if let Some(ct) = index.common_type(target_ns, basename) {
+                    return resolve_to_record(&ct.ty, target_ns, index, depth + 1);
                 }
                 // A reference that names a declared *entity type* is a
                 // legitimate non-record leaf — e.g. an input field typed by an
                 // enum entity (`role: Ns::Grant_Input_role`).
-                if ns_def
-                    .entity_types
-                    .keys()
-                    .any(|id| id.to_string() == *basename)
-                {
+                if index.declares_entity_type(target_ns, basename) {
                     return Ok(None);
                 }
             }
@@ -787,9 +914,9 @@ fn qualify(ns: &str) -> Result<Option<cedar_policy_core::ast::Name>, String> {
 
 /// Render a [`Type`] to its `.cedarschema` text form (used for field
 /// types we keep as strings; names-only validation ignores it, typed
-/// validation will parse it later).
+/// validation will parse it later), with Dogwood's escapes in its literals.
 fn render_type(ty: &Type<RawName>) -> String {
-    ty.to_string()
+    crate::escape::cedar_text(ty.to_string())
 }
 
 #[cfg(test)]
@@ -1027,6 +1154,11 @@ mod tests {
         r#"u\u{0_1_2_3}"#,
         r#"\\u{e}"#,
         "犬",
+        // Written differently by Rust 1.99 and 1.100: a grapheme extender
+        // after another character, which 1.100 escapes, and a letter that
+        // Unicode 18 assigns, which 1.99 escapes.
+        r#"e\u{301}"#,
+        "\u{558}",
     ];
 
     fn derive_error_for_action(event_schema: &str, action_source: &str) -> String {
@@ -1039,18 +1171,20 @@ mod tests {
         derive(&dsl, &action_schema).expect_err("event-schema collision should be rejected")
     }
 
-    fn cedar_escaped_action_id(action_source: &str) -> String {
+    /// The id an action source decodes to (Cedar's parser), as the crate's
+    /// diagnostics escape it.
+    fn escaped_action_id(action_source: &str) -> String {
         let uid: cedar_policy_core::ast::EntityUID = format!(r#"Drupe::Action::"{action_source}""#)
             .parse()
             .expect("Cedar action UID parses");
-        uid.eid().escaped().to_string()
+        crate::escape::escape_debug(uid.eid().as_ref())
     }
 
     #[test]
-    fn spread_collision_diagnostics_escape_action_ids_like_cedar() {
+    fn spread_collision_diagnostics_escape_action_ids() {
         let event_schema = r#"event <A>::r { input: String, ...inputs(A) }"#;
         for action_source in DIAGNOSTIC_ACTION_IDS {
-            let action = cedar_escaped_action_id(action_source);
+            let action = escaped_action_id(action_source);
             assert_eq!(
                 derive_error_for_action(event_schema, action_source),
                 format!(
@@ -1067,7 +1201,7 @@ mod tests {
     fn spread_shadow_diagnostics_escape_action_ids_like_cedar() {
         let event_schema = r#"event <A>::r { ...inputs(A), input: String }"#;
         for action_source in DIAGNOSTIC_ACTION_IDS {
-            let action = cedar_escaped_action_id(action_source);
+            let action = escaped_action_id(action_source);
             assert_eq!(
                 derive_error_for_action(event_schema, action_source),
                 format!(
@@ -1084,7 +1218,7 @@ mod tests {
     fn duplicate_field_diagnostics_escape_action_ids_like_cedar() {
         let event_schema = r#"event <A>::r { dup: String, dup: Long }"#;
         for action_source in DIAGNOSTIC_ACTION_IDS {
-            let action = cedar_escaped_action_id(action_source);
+            let action = escaped_action_id(action_source);
             assert_eq!(
                 derive_error_for_action(event_schema, action_source),
                 format!(
@@ -2152,5 +2286,327 @@ mod tests {
         assert!(paths.contains(&"callerPrincipal"));
         assert!(paths.contains(&"callerResource"));
         assert!(req.pins.iter().all(|p| p.root == PinRoot::Scope));
+    }
+}
+
+/// [`SchemaIndex`]'s lookups by name against the namespace scans they replaced: [`derive()`] with the
+/// index and with [`SchemaIndex::scanning`] (the derivation as it was before the index) must
+/// return the same result, `Ok` or `Err`, on every schema of the crate's corpora and on generated
+/// schemas aimed at name resolution.
+#[cfg(test)]
+mod index_equivalence_tests {
+    use std::path::{Path, PathBuf};
+
+    use super::*;
+    use crate::event_schema::parse::parse_event_schema;
+
+    fn scanning(fragment: &Fragment<RawName>) -> SchemaIndex<'_> {
+        SchemaIndex::scanning(fragment)
+    }
+
+    /// The outcome counts of a comparison run: derivations that succeeded, that failed on a
+    /// schema Cedar parses, and that failed to parse (which make no lookup); and the indexed
+    /// lookups made, as [`LOOKUPS`] counts them.
+    #[derive(Default, Debug)]
+    struct Seen {
+        ok: usize,
+        err: usize,
+        parse_err: usize,
+        lookups: [usize; 4],
+    }
+
+    /// Derive `src` under `es` both ways; panic on any difference.
+    fn agree(es: &EventSchema, src: &str, what: &dyn std::fmt::Display, seen: &mut Seen) {
+        LOOKUPS.with(|c| c.set([0; 4]));
+        let indexed_result = derive_with(es, src, indexed);
+        let lookups = LOOKUPS.with(|c| c.get());
+        let scanning_result = derive_with(es, src, scanning);
+        assert_eq!(
+            indexed_result, scanning_result,
+            "the indexed derivation differs from the scanning one on {what}"
+        );
+        for (total, n) in seen.lookups.iter_mut().zip(lookups) {
+            *total += n;
+        }
+        match indexed_result {
+            Ok(_) => seen.ok += 1,
+            Err(e) if e.starts_with("parse action schema:") => seen.parse_err += 1,
+            Err(_) => seen.err += 1,
+        }
+    }
+
+    fn files(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        let mut entries: Vec<PathBuf> = entries.filter_map(|e| e.ok().map(|e| e.path())).collect();
+        entries.sort();
+        for path in entries {
+            if path.is_dir() {
+                files(&path, ext, out);
+            } else if path.extension().is_some_and(|e| e == ext) {
+                out.push(path);
+            }
+        }
+    }
+
+    /// Every distinct pair of a `.cedarschema` of the crate's tests or of the docs and an event
+    /// schema: the default one, or a `.dwschema` in the same directory.
+    fn corpora_shard(shard: usize, shards: usize) {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut schemas = Vec::new();
+        files(&root.join("tests"), "cedarschema", &mut schemas);
+        files(&root.join("../dogwood-docs"), "cedarschema", &mut schemas);
+        let default = parse_event_schema(crate::service_schema::DEFAULT_EVENT_SCHEMA)
+            .expect("the default event schema parses");
+        let mut seen = Seen::default();
+        // The corpora repeat schemas and event schemas; each distinct pair of texts (`None`: the
+        // default event schema) is derived once.
+        let mut pairs: std::collections::HashSet<(String, Option<String>)> =
+            std::collections::HashSet::new();
+        let mut distinct = std::collections::HashSet::new();
+        // Each directory's event schemas, read once.
+        let mut dirs: std::collections::HashMap<PathBuf, Vec<(PathBuf, String)>> =
+            std::collections::HashMap::new();
+        for path in &schemas {
+            let src = std::fs::read_to_string(path).expect("the schema reads");
+            distinct.insert(src.clone());
+            let dir = path.parent().unwrap_or(Path::new("")).to_path_buf();
+            let siblings = dirs.entry(dir.clone()).or_insert_with(|| {
+                let mut paths: Vec<PathBuf> = std::fs::read_dir(&dir)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|e| e.ok().map(|e| e.path()))
+                    .filter(|p| p.extension().is_some_and(|e| e == "dwschema"))
+                    .collect();
+                paths.sort();
+                paths
+                    .into_iter()
+                    .map(|p| {
+                        let text = std::fs::read_to_string(&p).expect("the event schema reads");
+                        (p, text)
+                    })
+                    .collect()
+            });
+            let event_schemas = std::iter::once(None).chain(siblings.iter().map(Some));
+            for es in event_schemas {
+                let es_src = es.map(|(_, text)| text.clone());
+                if !pairs.insert((src.clone(), es_src.clone())) {
+                    continue;
+                }
+                // The distinct pairs are split into `shards` interleaved parts, one per test, so
+                // the test harness derives them in parallel.
+                if (pairs.len() - 1) % shards != shard {
+                    continue;
+                }
+                match es {
+                    Some((es, es_src)) => {
+                        let Ok(dsl) = parse_event_schema(es_src) else {
+                            continue;
+                        };
+                        agree(
+                            &dsl,
+                            &src,
+                            &format!("{} under {}", path.display(), es.display()),
+                            &mut seen,
+                        );
+                    }
+                    None => agree(&default, &src, &path.display(), &mut seen),
+                }
+            }
+        }
+        assert!(
+            schemas.len() > 8000,
+            "the corpora hold {} schemas",
+            schemas.len()
+        );
+        assert!(
+            distinct.len() > 4000,
+            "the corpora hold {} distinct schemas",
+            distinct.len()
+        );
+        // Each part derives schemas that resolve common types, and makes both kinds of lookup.
+        assert!(
+            seen.ok > 0 && seen.lookups[1] > 0 && seen.lookups[3] > 0,
+            "{seen:?}"
+        );
+    }
+
+    macro_rules! corpora_shards {
+        ($($name:ident: $shard:expr),* $(,)?) => {$(
+            #[test]
+            fn $name() {
+                corpora_shard($shard, 8);
+            }
+        )*};
+    }
+
+    corpora_shards! {
+        indexed_and_scanning_derivations_agree_on_the_corpora_0: 0,
+        indexed_and_scanning_derivations_agree_on_the_corpora_1: 1,
+        indexed_and_scanning_derivations_agree_on_the_corpora_2: 2,
+        indexed_and_scanning_derivations_agree_on_the_corpora_3: 3,
+        indexed_and_scanning_derivations_agree_on_the_corpora_4: 4,
+        indexed_and_scanning_derivations_agree_on_the_corpora_5: 5,
+        indexed_and_scanning_derivations_agree_on_the_corpora_6: 6,
+        indexed_and_scanning_derivations_agree_on_the_corpora_7: 7,
+    }
+
+    /// A small xorshift generator, so the generated schemas are the same on every run and a
+    /// failure names its seed.
+    struct Rng(u64);
+
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+        fn below(&mut self, n: usize) -> usize {
+            (self.next() % n as u64) as usize
+        }
+        fn pick<'a>(&mut self, xs: &[&'a str]) -> &'a str {
+            xs[self.below(xs.len())]
+        }
+    }
+
+    /// A type for a record attribute of a schema with the namespaces `names` (some of more than
+    /// one segment), each declaring common types `C0`…`C(m-1)`, the entity type `E` and perhaps
+    /// the entity types `F` and `C0` (an entity type that shares a common type's name):
+    /// primitives written bare and as `__cedar::…`, extension types, common-type references bare
+    /// and qualified (self-references make cycles), entity references bare and qualified, sets,
+    /// inline records, and dangling references: bare, qualified into a declared namespace, and
+    /// qualified into an undeclared one.
+    fn attr_type(rng: &mut Rng, names: &[String], m: usize, depth: usize) -> String {
+        let k = names.len();
+        let choice = if depth > 2 {
+            rng.below(6)
+        } else {
+            rng.below(13)
+        };
+        match choice {
+            0 => rng.pick(&["Long", "String", "Bool"]).to_string(),
+            1 => rng
+                .pick(&["__cedar::Long", "__cedar::String", "__cedar::Bool"])
+                .to_string(),
+            2 => rng
+                .pick(&["decimal", "__cedar::decimal", "ipaddr", "__cedar::datetime"])
+                .to_string(),
+            3 => format!("C{}", rng.below(m)),
+            4 if k > 0 => format!("{}::C{}", names[rng.below(k)], rng.below(m)),
+            5 => rng.pick(&["E", "F", "C0"]).to_string(),
+            6 if k > 0 => format!("{}::{}", names[rng.below(k)], rng.pick(&["E", "F"])),
+            7 if k > 0 => format!("{}::Missing", names[rng.below(k)]),
+            8 => format!("Set<{}>", attr_type(rng, names, m, depth + 1)),
+            9 | 10 => {
+                let n = 1 + rng.below(3);
+                let fields: Vec<String> = (0..n)
+                    .map(|i| format!("a{i}: {}", attr_type(rng, names, m, depth + 1)))
+                    .collect();
+                format!("{{ {} }}", fields.join(", "))
+            }
+            11 => rng
+                .pick(&["Missing", "Zz::C0", "Zz::Y::E", "N0::Zz::C0"])
+                .to_string(),
+            _ => "Long".to_string(),
+        }
+    }
+
+    fn namespace_body(rng: &mut Rng, names: &[String], m: usize) -> String {
+        let k = names.len();
+        let mut body = String::new();
+        for c in 0..m {
+            if rng.below(4) == 0 {
+                // An alias of another common type.
+                body.push_str(&format!("  type C{c} = {};\n", attr_type(rng, names, m, 3)));
+            } else {
+                let mut fields = Vec::new();
+                for f in ["input", "output", "x"] {
+                    if rng.below(3) != 0 {
+                        fields.push(format!("{f}: {}", attr_type(rng, names, m, 0)));
+                    }
+                }
+                body.push_str(&format!("  type C{c} = {{ {} }};\n", fields.join(", ")));
+            }
+        }
+        body.push_str("  entity E;\n");
+        if rng.below(2) == 0 {
+            body.push_str("  entity F;\n");
+        }
+        if rng.below(2) == 0 {
+            body.push_str("  entity C0;\n");
+        }
+        for a in 0..1 + rng.below(3) {
+            let context = match rng.below(4) {
+                0 => format!("C{}", rng.below(m)),
+                1 if k > 0 => format!("{}::C{}", names[rng.below(k)], rng.below(m)),
+                _ => format!(
+                    "{{ input: {}, output: {} }}",
+                    attr_type(rng, names, m, 0),
+                    attr_type(rng, names, m, 0)
+                ),
+            };
+            body.push_str(&format!(
+                "  action \"A{a}\" appliesTo {{ principal: [E], resource: [E], context: {context} }};\n"
+            ));
+        }
+        body
+    }
+
+    fn generated_schema(seed: u64) -> String {
+        let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        let k = rng.below(3);
+        let m = 1 + rng.below(4);
+        // Namespaces of one segment and of two.
+        let names: Vec<String> = (0..k)
+            .map(|n| {
+                if rng.below(2) == 0 {
+                    format!("N{n}")
+                } else {
+                    format!("P{}::N{n}", rng.below(2))
+                }
+            })
+            .collect();
+        let mut src = String::new();
+        if k == 0 || rng.below(2) == 0 {
+            src.push_str(&namespace_body(&mut rng, &names, m));
+        }
+        for name in &names {
+            src.push_str(&format!(
+                "namespace {name} {{\n{}}}\n",
+                namespace_body(&mut rng, &names, m)
+            ));
+        }
+        src
+    }
+
+    /// Generated schemas, under the default event schema and the request/response fixture.
+    #[test]
+    fn indexed_and_scanning_derivations_agree_on_generated_schemas() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let default = parse_event_schema(crate::service_schema::DEFAULT_EVENT_SCHEMA)
+            .expect("the default event schema parses");
+        let fixture = parse_event_schema(
+            &std::fs::read_to_string(root.join("tests/fixtures/request_response.dwschema"))
+                .expect("the fixture reads"),
+        )
+        .expect("the fixture parses");
+        let mut seen = Seen::default();
+        for seed in 0..3000u64 {
+            let src = generated_schema(seed);
+            agree(&default, &src, &format!("seed {seed}:\n{src}"), &mut seen);
+            agree(&fixture, &src, &format!("seed {seed}:\n{src}"), &mut seen);
+        }
+        // Both outcomes are common, no generated schema fails to parse (each failure is one of
+        // resolution), and the lookups find common types and entity types.
+        assert!(
+            seen.ok > 500
+                && seen.err > 500
+                && seen.parse_err == 0
+                && seen.lookups[1] > 10_000
+                && seen.lookups[3] > 1_000,
+            "{seen:?}"
+        );
     }
 }

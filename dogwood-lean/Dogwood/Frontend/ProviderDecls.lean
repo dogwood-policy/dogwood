@@ -1,4 +1,5 @@
 import Dogwood.Frontend.CedarSchema
+import Dogwood.Frontend.Escape
 
 /-!
 # Provider declarations, as parsed
@@ -124,26 +125,11 @@ def isBareAttrName (s : String) : Bool :=
     | [] => false
     | c :: cs => bareHead c && cs.all bareTail) && !cedarReservedIds.contains s
 
-/-- A character as Rust's `char::escape_debug` writes it: the usual backslash escapes, and
-`\u{…}` for a control character (Rust also escapes the other non-printable characters of
-Unicode, which this port writes as they are). -/
-def debugEscapeChar (c : Char) : String :=
-  if c == '\x00' then "\\0"
-  else if c == '\t' then "\\t"
-  else if c == '\r' then "\\r"
-  else if c == '\n' then "\\n"
-  else if c == '\\' then "\\\\"
-  else if c == '"' then "\\\""
-  else if c == '\'' then "\\'"
-  else if c.toNat < 0x20 || (0x7f ≤ c.toNat && c.toNat < 0xa0) then
-    "\\u{" ++ String.ofList (Nat.toDigits 16 c.toNat) ++ "}"
-  else String.singleton c
-
-/-- A record attribute name as Cedar's schema printer writes it: bare when it is an identifier
-Cedar does not reserve (`isBareAttrName`), else a string literal, escaped as Rust's
-`str::escape_debug` escapes it. -/
+/-- A record attribute name as the crate's `ParamType::to_cedar_type_with` writes it: bare when
+it is an identifier Cedar does not reserve (`isBareAttrName`), else a string literal, escaped
+by `Escape.strEscapeDebug`. -/
 def attrNameText (n : String) : String :=
-  if isBareAttrName n then n else "\"" ++ String.join (n.toList.map debugEscapeChar) ++ "\""
+  if isBareAttrName n then n else "\"" ++ Escape.strEscapeDebug n ++ "\""
 
 /-- The type as Cedar schema text (crate `ParamType::to_cedar_type_with`): `names` maps a
 declared provider enum to its exported name; any other entity type keeps its name, and an

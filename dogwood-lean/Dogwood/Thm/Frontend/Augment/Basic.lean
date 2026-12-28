@@ -33,14 +33,14 @@ theorem lookup_insertKey {α : Type} (k k' : String) (v : α) (l : List (String 
     obtain ⟨k1, v1⟩ := hd
     unfold insertKey
     by_cases hlt : k < k1
-    · simp only [hlt, if_true, lookup_cons_eq]
-    · simp only [hlt, if_false]
+    · simp only [hlt, ite_true, lookup_cons_eq]
+    · simp only [hlt, ite_false]
       by_cases heq : k = k1
       · subst heq
-        simp only [beq_self_eq_true, if_true, lookup_cons_eq]
+        simp only [beq_self_eq_true, ite_true, lookup_cons_eq]
         by_cases h : k' = k <;> simp [h]
       · have hne : (k == k1) = false := by simp [heq]
-        simp only [hne, Bool.false_eq_true, if_false, lookup_cons_eq, ih]
+        simp only [hne, Bool.false_eq_true, ite_false, lookup_cons_eq, ih]
         by_cases h1 : k' = k1
         · subst h1
           have : ¬ k' = k := fun h => heq h.symm
@@ -77,7 +77,7 @@ theorem lookup_setNs (f : Fragment) (k k' : Option String) (nd : NamespaceDef) :
     · by_cases h2 : k' = k
       · have h3 : ¬ k' = k1 := fun h => h1 (h.symm.trans h2)
         have h4 : ¬ k = k1 := fun h => h1 h.symm
-        rw [if_neg h3, if_pos h2, if_pos h2, if_neg h4]
+        rw [ite_eq_right h3, ite_eq_left h2, ite_eq_left h2, ite_eq_right h4]
       · by_cases h3 : k' = k1
         · subst h3; simp [h1]
         · simp [h2, h3]

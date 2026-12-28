@@ -23,10 +23,11 @@ crate's names (`Cedarify.WithSpec.cedar`), whose expressions are Cedar's AST: Ce
 desugarings (`!=`, `>`, `>=`, `is … in`, `has a.b`) are already applied, so the EST has none of
 the EST-only operators.
 
-**Escaping.** Strings, entity ids, attribute names and annotation values are printed with
-Rust's `str::escape_debug`, and pattern characters with `char::escape_debug`: `Escape`, which
-reads the Unicode tables of the Rust release the crate builds with, so that every character,
-ASCII or not, is escaped exactly as the crate escapes it.
+**Escaping.** Strings, entity ids, attribute names and annotation values are printed as Rust
+1.100.1's `str::escape_debug` prints them, and pattern characters as its `char::escape_debug`
+does (`Escape`). The crate writes the literals of Cedar's printing with the same escapes
+(`escape::cedar_text`), whatever compiler builds it, so every character, ASCII or not, is
+escaped exactly as the crate escapes it.
 -/
 
 namespace Dogwood.Frontend.CedarPrint
@@ -36,8 +37,9 @@ open Cedar.Spec (Expr Prim Var UnaryOp BinaryOp ExtFun Scope ActionScope EntityU
 
 /-! ## Escaping -/
 
-/-- One character as Rust's `char::escape_debug_ext` writes it, with every escape but that of a
-grapheme extender, which is written escaped when `escapeExtend` (`Escape.escapeDebugExt`). -/
+/-- One character as `char::escape_debug_ext` writes it, with every escape but that of a
+grapheme extender, which is written escaped when `escapeExtend` (`Escape.escapeDebugExt`). Cedar
+prints a pattern's characters with every escape (`escapeChar true`). -/
 def escapeChar (escapeExtend : Bool) (c : Char) : String :=
   Escape.escapeDebugExt escapeExtend true true c
 
@@ -108,7 +110,7 @@ def patternJson (p : Cedar.Spec.Pattern) : Json :=
     | .justChar c => Json.mkObj [("Literal", Json.str (String.singleton c))]).toArray
 
 /-- A pattern as Cedar prints it inside its quotes (`Pattern`'s `Display`): a literal `*` as
-`\*`, the wildcard as `*`, any other character escaped by `char::escape_debug`. -/
+`\*`, the wildcard as `*`, any other character escaped by `Escape.charEscapeDebug`. -/
 def patternText (p : Cedar.Spec.Pattern) : String :=
   String.join (p.map fun
     | .star => "*"

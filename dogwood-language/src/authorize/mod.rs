@@ -394,7 +394,7 @@ impl Authorizer {
     /// evaluation, request construction, and the policy engine's decision.
     ///
     /// An event that does not conform is **not ingested** (see
-    /// [`Rejection`](crate::Rejection)): one the event schema declares no
+    /// [`Rejection`]): one the event schema declares no
     /// signature for, or whose logged record is not an instance of its
     /// signature (a declared field of the wrong type, a required field not
     /// logged), or whose pins do not conform under the authorizer's
@@ -424,10 +424,10 @@ impl Authorizer {
     /// * `Ok(None)` — a history event, ingested.
     /// * `Err(rejection)` — a history event that was not ingested, so that no
     ///   later decision sees it: one that does not conform
-    ///   ([`Rejection::Nonconforming`](crate::Rejection::Nonconforming), the
+    ///   ([`Rejection::Nonconforming`], the
     ///   specification's `Log.submit` and `Rejection.nonconforming`,
     ///   `dogwood-lean`), or one the temporal engine could not record
-    ///   ([`Rejection::Unavailable`](crate::Rejection::Unavailable), through
+    ///   ([`Rejection::Unavailable`], through
     ///   [`TemporalEngine::try_observe`](crate::TemporalEngine::try_observe)). A
     ///   decision event in either case is answered with a fail-closed `Deny`.
     ///

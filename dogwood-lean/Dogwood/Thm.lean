@@ -7,6 +7,7 @@ import Dogwood.Thm.Decision
 import Dogwood.Thm.Restriction
 import Dogwood.Thm.Injection
 import Dogwood.Thm.SafetyDecide
+import Dogwood.Thm.SafetyFast
 import Dogwood.Thm.TypingDecide
 import Dogwood.Thm.ScopesDecide
 import Dogwood.Thm.ValidityDecide

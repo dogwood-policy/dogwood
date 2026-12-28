@@ -63,7 +63,7 @@ theorem qualified_getType (req : Bool) (t : CedarType) : (qualified req t).getTy
 theorem resolveEntity_mem {D : Defs} {ns : Option Name} {n : String} {e : EntityType}
     (h : D.resolveEntity ns n = some e) : e ∈ D.entities := by
   unfold Defs.resolveEntity at h
-  exact List.contains_iff_mem.mp (List.find?_some h)
+  simpa using List.find?_some h
 
 theorem resolveRef_inr_mem {D : Defs} {ns : Option Name} {n : String} {e : EntityType}
     (h : D.resolveRef ns n = some (.inr e)) : e ∈ D.entities := by
@@ -75,7 +75,7 @@ theorem resolveRef_inr_mem {D : Defs} {ns : Option Name} {n : String} {e : Entit
     · rename_i hc
       simp only [Option.some.injEq, Sum.inr.injEq] at hp
       subst hp
-      exact List.contains_iff_mem.mp hc
+      simpa using hc
     · simp at hp
 
 mutual
@@ -284,12 +284,10 @@ theorem resolveExcept_ok {f : Fragment} {S : Schema} (h : resolveExcept f = .ok 
             · rename_i acts hacts
               split at h
               · simp at h
-              · split at h
-                · simp at h
-                · simp only [pure, Except.pure, Except.ok.injEq] at h
-                  rename_i u hu
-                  cases u
-                  exact ⟨hcc, ets, acts, hets, hacts, h.symm⟩
+              · simp only [pure, Except.pure, Except.ok.injEq] at h
+                rename_i u hu
+                cases u
+                exact ⟨hcc, ets, acts, hets, hacts, h.symm⟩
 
 /-- **A schema resolves only if every common type does**, used or not. -/
 theorem resolve_commons {f : Fragment} {S : Schema} (h : resolve f = .ok S) :
@@ -428,7 +426,7 @@ theorem resolveEntityType_ok {D : Defs} {ns : Option Name} {id : String} {d : En
               · simp [pure, Except.pure] at hq
                 subst hq
                 rename_i hc
-                exact List.contains_iff_mem.mp hc
+                simpa using hc
               · simp at hq
             · simp at hq
           · intro attrs' tags'' hk
@@ -456,7 +454,7 @@ theorem resolveApplies_mem {D : Defs} {ns : Option Name} {raw : String} {e : Ent
     · simp [pure, Except.pure] at h
       subst h
       rename_i hc
-      exact List.contains_iff_mem.mp hc
+      simpa using hc
     · simp at h
   · simp at h
 
@@ -465,7 +463,7 @@ theorem resolveAction_mem {D : Defs} {ns : Option Name} {m : ActionUid} {u : Ent
   unfold Defs.resolveAction at h
   have := List.find?_some h
   simp only [Bool.and_eq_true] at this
-  exact List.contains_iff_mem.mp this.2
+  simpa using this.2
 
 /-- A resolved action: its uid, declared parents, declared `appliesTo` types, and the entity types
 its context names. -/
@@ -697,7 +695,7 @@ theorem splitOn_ne_nil (s sep : String) : s.splitOn sep ≠ [] := by
 
 theorem dropLast_append_getLastD {l : List String} (h : l ≠ []) :
     l.dropLast ++ [l.getLast?.getD ""] = l := by
-  rw [List.getLast?_eq_getLast h]
+  rw [List.getLast?_eq_some_getLast h]
   exact List.dropLast_concat_getLast h
 
 /-- The action an event of namespace `ns` and action `id` names is the resolved action. -/
@@ -708,7 +706,7 @@ theorem actionUid_nsPath (ns : Option String) (id : String) :
   | some n =>
     have hne := splitOn_ne_nil n "::"
     simp only [actionUid, Derive.nsPath, actionType, nsName, qualifyWith, parseName,
-      Option.map_some, List.isEmpty_nil, if_true]
+      Option.map_some, List.isEmpty_nil, ite_true]
     rw [dropLast_append_getLastD hne]
     simp
 

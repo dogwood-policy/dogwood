@@ -240,6 +240,11 @@ public theorem values_cons {m : Map α β} :
   intro h₁
   simp [h₁]
 
+/-- Characterizes `contains` in terms of `find?`, for clients that cannot unfold `contains`. -/
+public theorem contains_eq_isSome_find? {α β} [BEq α] (m : Map α β) (k : α) :
+  m.contains k = (m.find? k).isSome
+:= by simp [contains]
+
 public theorem contains_iff_some_find? {α β} [BEq α] {m : Map α β} {k : α} :
   m.contains k ↔ ∃ v, m.find? k = .some v
 := by simp [contains, Option.isSome_iff_exists]
@@ -275,6 +280,10 @@ public theorem mk_wf [LT α] [StrictLT α] [DecidableLT α] {xs : List (α × β
   rw [← h, WellFormed, make, toList]
   simp only [List.canonicalize_idempotent]
 
+public theorem make_eq_mk_canonicalize [LT α] [DecidableLT α] {xs : List (α × β)} :
+  Map.make xs = Map.mk (List.canonicalize Prod.fst xs)
+:= by simp [make]
+
 public theorem make_eq_mk [LT α] [StrictLT α] [DecidableLT α] {xs : List (α × β)} :
   xs.SortedBy Prod.fst ↔ Map.make xs = Map.mk xs
 := by
@@ -286,7 +295,7 @@ public theorem make_eq_mk [LT α] [StrictLT α] [DecidableLT α] {xs : List (α 
     rw [← h]
     exact List.canonicalize_sortedBy _ _
 
-public theorem toList_make_eq_canonicalize [LT α] [StrictLT α] [DecidableLT α] (xs : List (α × β)) :
+public theorem toList_make_eq_canonicalize [LT α] [DecidableLT α] (xs : List (α × β)) :
   (Map.make xs).toList = List.canonicalize Prod.fst xs
 := by simp [make, toList]
 
@@ -303,7 +312,7 @@ public theorem make_singleton [LT α] [DecidableLT α] [StrictLT α] (k : α) (v
 
   For a limited converse, see `mem_list_mem_make` below.
 -/
-public theorem mem_make_mem_list [LT α] [StrictLT α] [DecidableLT α] {xs : List (α × β)} :
+public theorem mem_make_mem_list [LT α] [DecidableLT α] {xs : List (α × β)} :
   x ∈ (Map.make xs).toList → x ∈ xs
 := by
   simp only [toList, make]
@@ -315,7 +324,7 @@ public theorem mem_make_mem_list [LT α] [StrictLT α] [DecidableLT α] {xs : Li
 /--
   Very similar to `mem_make_mem_list` above
 -/
-public theorem mem_values_make [LT α] [StrictLT α] [DecidableLT α] {xs : List (α × β)} :
+public theorem mem_values_make [LT α] [DecidableLT α] {xs : List (α × β)} :
   v ∈ (Map.make xs).values → v ∈ xs.map Prod.snd
 := by
   -- despite the similarity to `mem_make_mem_list`, the proof does not currently
@@ -334,7 +343,7 @@ public theorem mem_values_make [LT α] [StrictLT α] [DecidableLT α] {xs : List
   This limited converse of `mem_make_mem_list` requires that the input list is
   SortedBy Prod.fst.
 -/
-public theorem mem_list_mem_make [LT α] [StrictLT α] [DecidableLT α] {xs : List (α × β)} :
+public theorem mem_list_mem_make [LT α] [DecidableLT α] {xs : List (α × β)} :
   xs.SortedBy Prod.fst →
   x ∈ xs → x ∈ (Map.make xs).toList
 := by
@@ -489,7 +498,7 @@ public theorem find?_ext [LT α] [DecidableLT α] [StrictLT α] [DecidableEq α]
     rw [← h] at h₂
     exact (in_list_iff_find?_some wf₁).mpr h₂
 
-public theorem find?_none_all_absent [LT α] [DecidableLT α] [StrictLT α] [DecidableEq α] {m : Map α β} {k : α} :
+public theorem find?_none_all_absent [LT α] [DecidableLT α] [DecidableEq α] {m : Map α β} {k : α} :
   m.find? k = none → ∀ v, ¬ (k, v) ∈ m.toList
 := by
   intro hn v
@@ -502,7 +511,7 @@ public theorem find?_none_all_absent [LT α] [DecidableLT α] [StrictLT α] [Dec
   simp only [not_true_eq_false] at hf
 
 public theorem in_list_implies_contains {α β}
-  [LT α] [DecidableLT α] [StrictLT α] [DecidableEq α]
+  [LT α] [DecidableLT α] [DecidableEq α]
   {m : Map α β} {k : α} {v : β} :
   (k, v) ∈ m.toList → m.contains k
 := by
@@ -874,20 +883,20 @@ public theorem contains_mapOnValues {α β γ} [LT α] [DecidableLT α] [Decidab
   · simp [find?_mapOnValues_some f h]
 
 @[simp]
-public theorem keys_mapOnValues [LT α] [StrictLT α] [DecidableLT α] [DecidableEq α] (f : β → γ) (m : Map α β) :
+public theorem keys_mapOnValues [LT α] [DecidableLT α] [DecidableEq α] (f : β → γ) (m : Map α β) :
   (m.mapOnValues f).keys = m.keys
 := by
   simp [mapOnValues, keys]
 
 @[simp]
-public theorem values_mapOnValues [LT α] [StrictLT α] [DecidableLT α] [DecidableEq α] {f : β → γ} {m : Map α β} :
+public theorem values_mapOnValues [LT α] [DecidableLT α] [DecidableEq α] {f : β → γ} {m : Map α β} :
   (m.mapOnValues f).values = m.values.map f
 := by
   unfold mapOnValues values
   induction m.1 <;> simp
 
 @[simp]
-public theorem mapOnValues_mapOnValues [LT α] [StrictLT α] [DecidableLT α] [DecidableEq α] {f : β → γ} {g : γ → φ} {m : Map α β} :
+public theorem mapOnValues_mapOnValues [LT α] [DecidableLT α] [DecidableEq α] {f : β → γ} {g : γ → φ} {m : Map α β} :
   (m.mapOnValues f).mapOnValues g = m.mapOnValues (g ∘ f)
 := by simp [mapOnValues]
 
@@ -910,8 +919,12 @@ public theorem mapOnValues_restricted_id  {f : β → β} {m : Map α β} :
   intro pair hpair
   simp [h pair.snd (Map.in_list_in_values hpair)]
 
+public theorem mapOnValues_mk {f : β → γ} {kvs : List (α × β)} :
+  (Map.mk kvs).mapOnValues f = Map.mk (kvs.map λ (k, v) => (k, f v))
+:= by simp [mapOnValues, toList]
+
 @[simp]
-public theorem mapOnValues_make [LT α] [DecidableLT α] [StrictLT α] {f : β → γ} {kvs : List (α × β)} :
+public theorem mapOnValues_make [LT α] [DecidableLT α] {f : β → γ} {kvs : List (α × β)} :
   (Map.make kvs).mapOnValues f = Map.make (kvs.map (Prod.map id f))
 := by
   simp [make, mapOnValues, List.canonicalize_of_map_fst]
@@ -952,11 +965,16 @@ public theorem findOrErr_err_iff_find?_none [LT α] [DecidableLT α] [DecidableE
   unfold findOrErr
   cases m.find? k <;> simp only [reduceCtorEq]
 
+/-- Equation lemma for `findOrErr`, for clients that cannot unfold it. -/
+public theorem findOrErr_eq_match {α β ε} [BEq α] (m : Map α β) (k : α) (e : ε) :
+  m.findOrErr k e = match m.find? k with | some v => .ok v | _ => .error e
+:= by unfold findOrErr; rfl
+
 /--
   The converse requires the `wf` precondition, and is available in
   `findOrErr_ok_iff_in_toList` below
 -/
-public theorem findOrErr_ok_implies_in_toList [LT α] [DecidableLT α] [StrictLT α] [DecidableEq α] {m : Map α β} {k : α} {v : β} {e : Error} :
+public theorem findOrErr_ok_implies_in_toList [LT α] [DecidableLT α] [DecidableEq α] {m : Map α β} {k : α} {v : β} {e : Error} :
   m.findOrErr k e = .ok v → (k, v) ∈ m.toList
 := by
   simp only [findOrErr_ok_iff_find?_some]
@@ -1060,7 +1078,7 @@ public theorem find?_none_iff_findorErr_errors [LT α] [DecidableLT α] [Decidab
 /--
   Converse of `in_toList_in_mapOnValues`; requires the extra precondition that `f` is injective
 -/
-public theorem in_mapOnValues_in_toList [LT α] [DecidableLT α] [StrictLT α] [DecidableEq α] {f : β → γ} {m : Map α β} {k : α} {v : β} :
+public theorem in_mapOnValues_in_toList [LT α] [DecidableLT α] [DecidableEq α] {f : β → γ} {m : Map α β} {k : α} {v : β} :
   (k, f v) ∈ (m.mapOnValues f).toList →
   (∀ v', f v = f v' → v = v') → -- require f to be injective
   (k, v) ∈ m.toList
@@ -1075,7 +1093,7 @@ public theorem in_mapOnValues_in_toList [LT α] [DecidableLT α] [StrictLT α] [
 /--
   Slightly different formulation of `in_mapOnValues_in_toList`
 -/
-public theorem in_mapOnValues_in_toList' [LT α] [DecidableLT α] [StrictLT α] [DecidableEq α] {f : β → γ} {m : Map α β} {k : α} {v' : γ} :
+public theorem in_mapOnValues_in_toList' [LT α] [DecidableLT α] [DecidableEq α] {f : β → γ} {m : Map α β} {k : α} {v' : γ} :
   (k, v') ∈ (m.mapOnValues f).toList →
   ∃ v, f v = v' ∧ (k, v) ∈ m.toList
 := by
@@ -1600,7 +1618,6 @@ public theorem list_find?_iff_make_find?
 
 public theorem list_find?_iff_mk_find?
   [DecidableEq α] [LT α] [DecidableLT α]
-  [Cedar.Data.StrictLT α]
   {l : List (α × β)}
   {k : α} {v : β} :
   List.find? (λ x => x.fst == k) l = some (k, v) ↔

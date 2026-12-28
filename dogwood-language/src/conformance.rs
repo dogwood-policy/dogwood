@@ -101,9 +101,7 @@ use crate::api::{EventPinRoot, EventSignature, Lowered};
 use crate::event_schema::ast::PinRoot;
 use crate::event_schema::derive::{DerivedEvent, FieldType};
 use crate::extension::provider::declarations::ParamType;
-use crate::interpreter::value::{
-    Event, EventData, Value, cedar_decimal_value, entity_uid_string, extension_escape,
-};
+use crate::interpreter::value::{Event, EventData, Value, cedar_decimal_value, extension_escape};
 
 // ─── Types ───────────────────────────────────────────────────────────
 
@@ -461,7 +459,7 @@ pub(crate) fn check_value(
             } else {
                 Err(Mismatch::at(format!(
                     "is the entity `{}`, which is not a valid entity of its type",
-                    entity_uid_string(ety, id)
+                    uid_text(ety, id)
                 )))
             }
         }
@@ -471,7 +469,7 @@ pub(crate) fn check_value(
             } else {
                 Err(Mismatch::at(format!(
                     "is the entity `{}`, which is not a valid entity of the schema",
-                    entity_uid_string(ety, id)
+                    uid_text(ety, id)
                 )))
             }
         }
@@ -839,7 +837,7 @@ impl RuntimeChecks {
             if !valid_entity(ty, id, &self.schema) {
                 return Some(format!(
                     "the request's {root} `{}` is not a valid entity of its type",
-                    entity_uid_string(ty, id)
+                    uid_text(ty, id)
                 ));
             }
         }
@@ -971,14 +969,20 @@ fn event_head(data: &EventData) -> String {
 
 /// `Ns::Action::"Id"`, for diagnostics.
 fn action_display(data: &EventData) -> String {
-    crate::api::qualified_action_uid(&data.namespace, &data.action)
+    crate::api::action_uid_text(&data.namespace, &data.action)
+}
+
+/// An entity uid as a diagnostic prints it: Cedar's form, with the id escaped
+/// by [`crate::escape::escape_debug`]. Cedar does not parse it.
+fn uid_text(ty: &str, id: &str) -> String {
+    format!("{ty}::\"{}\"", crate::escape::escape_debug(id))
 }
 
 /// A value, rendered for a diagnostic.
 fn render_value(value: &Value) -> String {
     match value {
-        Value::Entity { ty, id } => format!("`{}`", entity_uid_string(ty, id)),
-        Value::String(s) => format!("`{s:?}`"),
+        Value::Entity { ty, id } => format!("`{}`", uid_text(ty, id)),
+        Value::String(s) => format!("`{}`", crate::escape::debug_str(s)),
         Value::Int(n) => format!("`{n}`"),
         Value::Decimal(d) => format!("`{d}`"),
         Value::Bool(b) => format!("`{b}`"),

@@ -213,7 +213,9 @@ impl TemporalField {
 /// The evaluator parses the text ([`temporal_ast::parse_condition`](crate::temporal_ast::parse_condition)),
 /// which gives the authored condition again, and injects the event schema's
 /// pins itself, as lowering does. [`LoweredPolicySet::temporal_slice`](crate::LoweredPolicySet::temporal_slice)
-/// makes them.
+/// makes them for one action, and
+/// [`LoweredPolicySet::temporal_leaf_descriptors`](crate::LoweredPolicySet::temporal_leaf_descriptors)
+/// for every leaf of the set, each under its rule's scope unnarrowed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TemporalLeafDescriptor {
     /// The leaf's id ([`TemporalField::id`]): the `context.<id>` its rule reads.
@@ -221,7 +223,9 @@ pub struct TemporalLeafDescriptor {
     /// The action scope the leaf is sent under: its rule's scope when that is
     /// [`ActionScope::Concrete`] or [`ActionScope::Unconstrained`]; for a rule
     /// over an action list, [`ActionScope::Concrete`] of the action the slice
-    /// was taken for, which the list names or resolves to. Never a list. The
+    /// was taken for, which the list names or resolves to. Never a list in a
+    /// slice; [`LoweredPolicySet::temporal_leaf_descriptors`](crate::LoweredPolicySet::temporal_leaf_descriptors)
+    /// sends a rule over an action list under its [`ActionScope::List`]. The
     /// scope does not enter the leaf's verdict: it names the actions the leaf
     /// is validated against.
     pub action: ActionScope,
@@ -2806,6 +2810,18 @@ pub(crate) fn qualified_action_uid(namespace: &[String], action: &str) -> String
     // non-canonical action id fails closed ("needs to be normalized") — the
     // dominant residual gap when replaying Cedar-corpus requests.
     let id = action.escape_debug();
+    if namespace.is_empty() {
+        format!("Action::\"{id}\"")
+    } else {
+        format!("{}::\"{id}\"", namespace.join("::"))
+    }
+}
+
+/// The action uid of [`qualified_action_uid`] as a diagnostic prints it: the id
+/// escaped by [`crate::escape::escape_debug`], so that the text does not depend
+/// on the compiler. Cedar does not parse it.
+pub(crate) fn action_uid_text(namespace: &[String], action: &str) -> String {
+    let id = crate::escape::escape_debug(action);
     if namespace.is_empty() {
         format!("Action::\"{id}\"")
     } else {

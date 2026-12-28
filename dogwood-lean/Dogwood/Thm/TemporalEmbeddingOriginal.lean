@@ -9,8 +9,9 @@ lowered rule and checks the result against the schema augmented at every action
 (`PolicySet.allAugmentedSchema`, which validates as `PolicySet.augmentedSchema` does,
 `Dogwood.Thm.valid_iff_validAll`); "the augmented schema" below means that one. This module states the result
 about the Cedar policy set the Dogwood one came from (`validate_original`): let a valid policy set
-have the leaf `temporal { φ }`, the translation of the Cedar expression `e`; let `ps` be Cedar
-policies that read as the policy set with `e` in the leaf's place (so the leaf is the only one).
+have the leaf `temporal { φ }`, the translation of the Cedar expression `e`, with the orderings of
+`φ` typed as `Long`s (`OrdersLongs`); let `ps` be Cedar policies that read as the policy set with
+`e` in the leaf's place (so the leaf is the only one).
 Cedar's validation of `ps` against the action schema succeeds, or reports the leaf's rule
 impossible.
 
@@ -364,6 +365,16 @@ theorem sig_typeOfSet {tys tys' : List TypedExpr}
       simp only [h.1, h.2]
       split <;> rfl
 
+/-- `isInRange` (cedar-lean v4.15.0: an address and one or more ranges, `typeOfIsInRange`). -/
+theorem sig_typeOfIsInRange {tys tys' : List TypedExpr}
+    (h : tys'.map TypedExpr.typeOf = tys.map TypedExpr.typeOf) (xs : List Cedar.Spec.Expr) :
+    sig (Cedar.Validation.typeOfIsInRange tys' xs) = sig (Cedar.Validation.typeOfIsInRange tys xs) := by
+  unfold Cedar.Validation.typeOfIsInRange
+  simp only [h]
+  split
+  · split <;> rfl
+  · rfl
+
 theorem sig_typeOfCall {xfn : Cedar.Spec.ExtFun} {tys tys' : List TypedExpr}
     (h : tys'.map TypedExpr.typeOf = tys.map TypedExpr.typeOf) (xs : List Cedar.Spec.Expr) :
     sig (typeOfCall xfn tys' xs) = sig (typeOfCall xfn tys xs) := by
@@ -372,6 +383,7 @@ theorem sig_typeOfCall {xfn : Cedar.Spec.ExtFun} {tys tys' : List TypedExpr}
   split
   all_goals first
     | rfl
+    | exact sig_typeOfIsInRange h xs
     | (cases Cedar.Validation.typeOfConstructor _ xs _ with
         | error => rfl
         | ok => rfl)
@@ -960,7 +972,7 @@ theorem readsContext_toTemporal (hfresh : ∀ a ∈ N, C.env.reqty.context.find?
     obtain ⟨tx, htx, ty, hty, rfl⟩ := hφ
     simp only [Expr.ofCedar, Expr.ReadsContext]
     cases hwt with
-    | eq _ hx hy _ | ord _ hx hy =>
+    | eq _ hx hy _ | ord _ hx hy | ordDecimal _ hx hy =>
       exact ⟨readsContext_toTerm hfresh x tx htx hx, readsContext_toTerm hfresh y ty hty hy⟩
   | .and x y, φ, hφ, hwt => by
     simp only [toTemporal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
@@ -1086,7 +1098,8 @@ theorem forM_append_cons {α ε : Type} {f : α → Except ε Unit} {o : α} {E 
 
 /-- **Dogwood's validity of a policy set with a temporal leaf gives Cedar's validation of the
 Cedar policy set it came from.** Let a valid policy set have the leaf `temporal { φ }`, the
-translation of the Cedar expression `e`, as a condition of one of its rules, and let `ps` be Cedar
+translation of the Cedar expression `e`, as a condition of one of its rules, with the orderings of
+`φ` typed as `Long`s in every environment the rule admits (`OrdersLongs`), and let `ps` be Cedar
 policies that read, as Dogwood, as the policy set with `e` in the leaf's place (so the leaf is the
 only one). Cedar's validation of `ps` against the action schema succeeds, or reports the leaf's
 rule impossible: typed `False` in every environment. -/
@@ -1094,6 +1107,9 @@ theorem validate_original {P : PolicySet} (hv : P.Valid) {qs₁ qs₂ : Policies
     {pre post : Conditions} {k : Cedar.Spec.ConditionKind} {e : Cedar.Spec.Expr} {φ : Formula}
     (hφ : toTemporal e = some φ)
     (hps : P.policies = qs₁ ++ q.withCondition pre ⟨k, .temporal φ⟩ post :: qs₂)
+    (hlong : ∀ F, ((.inl φ : Leaf), F) ∈
+        (q.withCondition pre ⟨k, .temporal φ⟩ post).toExpr.leafFacts [] →
+      ∀ env ∈ P.envsOf q, OrdersLongs (P.typingCtx env F) φ)
     {ps : Cedar.Spec.Policies}
     (hcs : ps.map Policy.ofCedar = qs₁ ++ q.withCondition pre ⟨k, Expr.ofCedar e⟩ post :: qs₂) :
     Cedar.Validation.validate ps P.actionSchema = .ok () ∨
@@ -1149,7 +1165,7 @@ theorem validate_original {P : PolicySet} (hv : P.Valid) {qs₁ qs₂ : Policies
   subst hceq
   have hpre' : pre = preC.map condOfCedar := hpre.symm
   have hpost' : post = postC.map condOfCedar := hpost.symm
-  obtain ⟨j, -, hstage⟩ := validate_cedarVersion hv hφ hps
+  obtain ⟨j, -, hstage⟩ := validate_cedarVersion hv hφ hps hlong
   have hver : cedarVersion (q.withCondition pre ⟨k, .temporal φ⟩ post) pre post k e j = o := by
     have hid := congrArg Policy.id ho
     have hef := congrArg Policy.effect ho

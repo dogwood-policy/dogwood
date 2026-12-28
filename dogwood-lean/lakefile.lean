@@ -3,12 +3,12 @@ open Lake DSL
 
 /-
 The Cedar formal specification (cedar-lean), pinned to the release that
-matches the `cedar-policy` / `cedar-policy-core` 4.14.0 the in-tree
+matches the `cedar-policy` / `cedar-policy-core` 4.16.0 the in-tree
 `dogwood-language` crate builds against. `bridge/Cargo.toml` pins the same
 release on the Cargo side, and `conformance/run.sh` checks that they agree.
 -/
 require Cedar from git
-  "https://github.com/cedar-policy/cedar-spec" @ "v4.14.0" / "cedar-lean"
+  "https://github.com/cedar-policy/cedar-spec" @ "v4.16.0" / "cedar-lean"
 
 package DogwoodSpec where
   leanOptions := #[⟨`autoImplicit, false⟩, ⟨`relaxedAutoImplicit, false⟩]
@@ -43,6 +43,21 @@ def elaboratorOnly : List Lean.Name :=
   [`Batteries.Tactic, `Batteries.Linter, `Batteries.CodeAction, `Batteries.Util, `Batteries.Lean,
    `Batteries.Recycling.MonadSatisfying]
 
+/-- Modules under an `elaboratorOnly` prefix that the library keeps anyway, because kept modules
+call code compiled into them. Lean 4.35 reuses a specialization compiled in an imported module:
+`List.elem` on `String`, which the frontend calls (`List.contains` in `isBareAttrName`,
+`Term.variesB`, `withoutAll` and others), compiles to the copy `Batteries.Tactic.Lint.Basic`
+made for `Lean.Environment.isAutoDecl`, so leaving that module out leaves the symbol undefined
+when the crate links the archive. It imports only `Lean.Structure`, but its initializers register
+the linter's attribute and so link and run more of Lean's elaborator at start-up.
+
+FOLLOW-UP: if this makes the archive, the binaries that link it, or the frontend's first call
+noticeably slower or larger, keep only the compiled code the frontend needs (link the module's
+object without running its initializers, or give the frontend its own `List.elem` helper) and
+take the module out of this list. -/
+def keptElaborator : List Lean.Name :=
+  [`Batteries.Tactic.Lint.Basic]
+
 /-- The Lean frontend as one static library, `.lake/build/lib/libDogwoodFrontendFfi.a`, for the
 `dogwood-language` crate's `lean-frontend` feature: the object files of
 `Dogwood.Frontend.Library` (the library's root: the C entry points of `Dogwood.Frontend.Ffi` and
@@ -58,11 +73,17 @@ default target. -/
 target frontendFfi pkg : System.FilePath := do
   let some root ← findModule? `Dogwood.Frontend.Library
     | error "the module `Dogwood.Frontend.Library` is not in the workspace"
-  let leftOut (mod : Module) := elaboratorOnly.any (·.isPrefixOf mod.name)
+  let leftOut (mod : Module) :=
+    elaboratorOnly.any (·.isPrefixOf mod.name) && !keptElaborator.contains mod.name
   let mut kept : Array Module := #[]
   let mut stubbed : Array Module := #[]
   let mut seen : Lean.NameSet := {}
+  -- The kept elaborator modules are reached only through left-out ones, so they start the walk too.
   let mut todo := #[root]
+  for name in keptElaborator do
+    let some mod ← findModule? name
+      | error s!"the module `{name}` (keptElaborator) is not in the workspace"
+    todo := todo.push mod
   while h : 0 < todo.size do
     let mod := todo[todo.size - 1]
     todo := todo.pop

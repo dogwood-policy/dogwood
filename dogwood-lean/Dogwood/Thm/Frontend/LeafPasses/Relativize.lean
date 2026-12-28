@@ -92,28 +92,28 @@ forms. -/
 theorem impliesMine_relCond (pre : String) (μ : Span → Condition) : (c : Condition) → (n : Nat) →
     impliesMine ((relCond pre μ c).run n).1 = impliesMine c
   | ⟨sp, .and l r⟩, n => by
-    simp only [relCond, relKind, StateT.run_bind, StateT.run_pure, StateT.run_map, id_map_eq,
+    simp only [relCond, relKind, StateT.run_bind, StateT.run_pure,
       id_bind_eq, id_pure_eq]
     simp [impliesMine, impliesMine_relCond pre μ l, impliesMine_relCond pre μ r]
   | ⟨sp, .or l r⟩, n => by
-    simp only [relCond, relKind, StateT.run_bind, StateT.run_pure, StateT.run_map, id_map_eq,
+    simp only [relCond, relKind, StateT.run_bind, StateT.run_pure,
       id_bind_eq, id_pure_eq]
     simp [impliesMine, impliesMine_relCond pre μ l, impliesMine_relCond pre μ r]
   | ⟨sp, .exists x c⟩, n => by
-    simp only [relCond, relKind, StateT.run_bind, StateT.run_pure, StateT.run_map, id_map_eq,
+    simp only [relCond, relKind, StateT.run_bind, StateT.run_pure,
       id_bind_eq, id_pure_eq]
     simp [impliesMine, impliesMine_relCond pre μ c]
   | ⟨sp, .not c⟩, n => by
-    simp only [relCond, relKind, StateT.run_bind, StateT.run_pure, StateT.run_map, id_map_eq,
+    simp only [relCond, relKind, StateT.run_bind, StateT.run_pure,
       id_bind_eq, id_pure_eq]; simp [impliesMine]
   | ⟨sp, .comparison op l r⟩, n => by
-    simp only [relCond, relKind, StateT.run_bind, StateT.run_pure, StateT.run_map, id_map_eq,
+    simp only [relCond, relKind, StateT.run_bind, StateT.run_pure,
       id_bind_eq, id_pure_eq]; simp [impliesMine]
   | ⟨sp, .formerly w c⟩, n => by
-    simp only [relCond, relKind, StateT.run_bind, StateT.run_pure, StateT.run_map, id_map_eq,
+    simp only [relCond, relKind, StateT.run_bind, StateT.run_pure,
       id_bind_eq, id_pure_eq]; simp [impliesMine]
   | ⟨sp, .previous w c⟩, n => by
-    simp only [relCond, relKind, StateT.run_bind, StateT.run_pure, StateT.run_map, id_map_eq,
+    simp only [relCond, relKind, StateT.run_bind, StateT.run_pure,
       id_bind_eq, id_pure_eq]
     simp only [encodePrevious, mkExistsTp]
     simp [impliesMine, impliesMine_mkAnds, mkTp, mkFormerly, mkCmp, mkNot]
@@ -121,16 +121,16 @@ theorem impliesMine_relCond (pre : String) (μ : Span → Condition) : (c : Cond
     show impliesMine ((relKind pre μ sp (.since l w r)).run n).1 = false
     rcases l with ⟨lsp, lk⟩
     cases lk <;> simp only [relKind, relSinceGeneral, StateT.run_bind, StateT.run_pure,
-        StateT.run_map, id_map_eq, id_bind_eq, id_pure_eq, encodeSince, mkExistsTp,
+        id_bind_eq, id_pure_eq, encodeSince, mkExistsTp,
         mkExistsLong] <;> (try split) <;>
       simp [impliesMine, impliesMine_mkAnds, mkTp, mkFormerly, mkCmp, mkAggEq, mkNot,
-        StateT.run_bind, StateT.run_pure, StateT.run_map, id_map_eq, id_bind_eq, id_pure_eq]
+        StateT.run_bind, StateT.run_map, id_map_eq, id_bind_eq]
   | ⟨sp, .predicate _⟩, n => rfl
   | ⟨sp, .tp _⟩, n => rfl
   | ⟨sp, .call _⟩, n => rfl
   | ⟨sp, .sigilRef _ _⟩, n => rfl
   | ⟨sp, .refine b fs rsp⟩, n => by
-    simp only [relCond, relKind, StateT.run_bind, StateT.run_pure, StateT.run_map, id_map_eq,
+    simp only [relCond, relKind, StateT.run_bind, StateT.run_pure,
       id_bind_eq, id_pure_eq]; simp [impliesMine]
 
 /-! ## μ is visibility -/
@@ -194,7 +194,7 @@ theorem mapM_filter {xs : List Pin} {ys : List Dogwood.Spec.Pin} (P : Dogwood.Sp
     simp only [List.filter_cons, hy, List.filter_cons]
     cases hP : P y
     · simpa using ih hys
-    · simp only [if_true, List.mapM_cons, hy, ih hys]; rfl
+    · simp only [ite_true, List.mapM_cons, hy, ih hys]; rfl
 
 /-- The crate's universal pins are the specification's. -/
 theorem universalPins_toSpec {d : DerivedEventSchema} {S₀ : EventSchema}

@@ -174,9 +174,15 @@ impl ActionHandle<'_> {
         resolve_in(attrs, head, &path[1..])
     }
 
-    /// The action's uid, as Cedar renders it (`Ns::Action::"Id"`).
+    /// The action's uid as a diagnostic prints it: Cedar's form
+    /// (`Ns::Action::"Id"`), with the id escaped by [`crate::escape::escape_debug`].
     pub(crate) fn uid(&self) -> String {
-        self.action.name().to_string()
+        let name = self.action.name();
+        format!(
+            "{}::\"{}\"",
+            name.entity_type(),
+            crate::escape::escape_debug(name.eid().as_ref())
+        )
     }
 
     /// The action's full declared context record type; `None` for an
@@ -518,7 +524,7 @@ fn record_attrs(ty: &Type) -> Option<&Attributes> {
 /// joined with the action eid.
 fn predicate_ref(action: &ValidatorActionId) -> String {
     let uid = action.name();
-    let eid = uid.eid().escaped();
+    let eid = crate::escape::escape_debug(uid.eid().as_ref());
     let action_ty = uid.entity_type().to_string();
     match action_ty
         .strip_suffix("::Action")
@@ -605,8 +611,8 @@ impl RichType {
         self.to_string()
     }
 
-    /// Whether this is a numeric type (only `Long`, matching the former
-    /// `is_numeric`; Dogwood arithmetic/ordering operates on `Long`).
+    /// Whether this is `Long`, the one type that arithmetic operates on. An
+    /// ordering also compares two `decimal`s (`check_types_in_env`).
     pub fn is_numeric(&self) -> bool {
         matches!(self, RichType::Long)
     }

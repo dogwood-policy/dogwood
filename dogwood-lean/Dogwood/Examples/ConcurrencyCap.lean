@@ -130,7 +130,8 @@ def policySet : PolicySet := onePolicy openPR capφ schema actions
 
 theorem policySet_valid : policySet.Valid :=
   onePolicy_valid (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel)
+    (by rw [Dogwood.Thm.leafFindings_eq_isSafeB]; decide +kernel)
 
 theorem universalPins_schema : schema.universalPins = [callerPin] := by decide
 

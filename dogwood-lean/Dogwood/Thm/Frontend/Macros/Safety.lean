@@ -212,7 +212,7 @@ theorem descend_iff : (k : ConditionKind) → {φ : SFormula} → ConditionKind.
   | .and l r, _, h, ρ => by
     obtain ⟨a, b, ha, hb, rfl⟩ := inv_and h
     simp only [descend, condHasSigil_eq l ha, condHasSigil_eq r hb, Bool.or_false,
-      Bool.false_eq_true, if_false, seq_eq_ok, chain_iff l ha, chain_iff r hb, condRR_eq l ha,
+      Bool.false_eq_true, ite_false, seq_eq_ok, chain_iff l ha, chain_iff r hb, condRR_eq l ha,
       DescF]
   | .not ⟨_, k⟩, _, h, ρ => by
     obtain ⟨a, ha, rfl⟩ := inv_not h
@@ -220,17 +220,17 @@ theorem descend_iff : (k : ConditionKind) → {φ : SFormula} → ConditionKind.
     exact descend_iff k ha ρ
   | .formerly w c, _, h, ρ => by
     obtain ⟨_, a, _, ha, rfl⟩ := inv_formerly h
-    simp only [descend, condHasSigil_eq c ha, Bool.false_eq_true, if_false, chain_iff c ha, DescF]
+    simp only [descend, condHasSigil_eq c ha, Bool.false_eq_true, ite_false, chain_iff c ha, DescF]
   | .previous w c, _, h, ρ => by
     obtain ⟨_, a, _, ha, rfl⟩ := inv_previous h
-    simp only [descend, condHasSigil_eq c ha, Bool.false_eq_true, if_false, chain_iff c ha, DescF]
+    simp only [descend, condHasSigil_eq c ha, Bool.false_eq_true, ite_false, chain_iff c ha, DescF]
   | .since l w r, _, h, ρ => by
     obtain ⟨a, _, b, ha, _, hb, rfl⟩ := inv_since h
-    simp only [descend, condHasSigil_eq l ha, condHasSigil_eq r hb, Bool.false_eq_true, if_false,
+    simp only [descend, condHasSigil_eq l ha, condHasSigil_eq r hb, Bool.false_eq_true, ite_false,
       seq_eq_ok, chain_iff l ha, chain_iff r hb, condRR_eq r hb, DescF]
   | .exists v c, _, h, ρ => by
     obtain ⟨x, a, hv, ha, rfl⟩ := inv_exists h
-    simp only [descend, condHasSigil_eq c ha, Bool.false_eq_true, if_false, hv, chain_iff c ha,
+    simp only [descend, condHasSigil_eq c ha, Bool.false_eq_true, ite_false, hv, chain_iff c ha,
       DescF, without]
   | .comparison op l r, _, h, ρ => by
     obtain ⟨l', r', hl, hr, rfl⟩ := inv_cmp h
@@ -252,12 +252,12 @@ theorem descendTerm_iff : (t : Term) → {t' : STerm} → t.toSpec = .ok t' → 
   | .agg ⟨_, .count vs b⟩, _, h, ρ => by
     obtain ⟨a, ha, rfl⟩ := inv_agg h
     obtain ⟨dom, body, hd, hb, rfl⟩ := inv_count ha
-    simp only [descendTerm, condHasSigil_eq b hb, Bool.false_eq_true, if_false, withoutAll_eq hd,
+    simp only [descendTerm, condHasSigil_eq b hb, Bool.false_eq_true, ite_false, withoutAll_eq hd,
       chain_iff b hb, DescTerm]
   | .agg ⟨_, .sum s vs b⟩, _, h, ρ => by
     obtain ⟨a, ha, rfl⟩ := inv_agg h
     obtain ⟨_, dom, body, _, hd, hb, rfl⟩ := inv_sum ha
-    simp only [descendTerm, condHasSigil_eq b hb, Bool.false_eq_true, if_false, withoutAll_eq hd,
+    simp only [descendTerm, condHasSigil_eq b hb, Bool.false_eq_true, ite_false, withoutAll_eq hd,
       chain_iff b hb, DescTerm]
   | .agg ⟨_, .call _⟩, _, h, _ => by
     obtain ⟨a, ha, rfl⟩ := inv_agg h
@@ -380,7 +380,7 @@ theorem checkAggregation_ok {bound : List String} {summand : Option BinderSlot}
       checkForOccur vs b = .ok () ∧ checkForRestricted vs b = .ok () := by
   unfold checkAggregation
   rw [hs, binders_noSigil hd]
-  simp only [Bool.or_false, Bool.false_eq_true, if_false, seq_eq_ok, pure_eq_ok]
+  simp only [Bool.or_false, Bool.false_eq_true, ite_false, seq_eq_ok, pure_eq_ok]
   constructor
   · rintro ⟨h₁, h₂, h₃, h₄, h₅, rfl⟩; exact ⟨rfl, h₁, h₂, h₃, h₄, h₅⟩
   · rintro ⟨rfl, h₁, h₂, h₃, h₄, h₅⟩; exact ⟨h₁, h₂, h₃, h₄, h₅, rfl⟩
@@ -389,7 +389,7 @@ theorem checkExistsSafe_ok {v : TypedBinder} {c : Condition} {x : Binder} {a : S
     (hv : v.slot = .name x.name) (ha : c.toFormula = .ok a) :
     checkExistsSafe v c = .ok () ↔ x.name ∈ rr a := by
   simp only [checkExistsSafe, hv, condHasSigil_eq c ha, condRR_eq c ha, Bool.false_eq_true,
-    if_false]
+    ite_false]
   by_cases h : x.name ∈ rr a <;> simp [h, pure_eq_ok, throw_ne_ok]
 
 theorem rejectNestedAgg_iff {t : Term} {t' : STerm} (h : t.toSpec = .ok t') :
@@ -609,7 +609,7 @@ theorem checkLeaf_iff {c : Condition} {φ : SFormula} (h : c.toFormula = .ok φ)
   have hR : (fun _ : String => False) = (· ∈ ([] : List String)) := pred_ext fun _ => by simp
   rw [hR, ← chainF_factsF_iff]
   simp only [checkLeaf, seq_eq_ok, checkLeafClosed_ok h, checkDemands, condHasSigil_eq c h,
-    Bool.false_eq_true, if_false, chain_iff c h]
+    Bool.false_eq_true, ite_false, chain_iff c h]
   constructor
   · rintro ⟨hc, hfv, hch⟩
     obtain ⟨f, w⟩ := (checkCondition_iff c h [] (by simp [hfv])).mp hc

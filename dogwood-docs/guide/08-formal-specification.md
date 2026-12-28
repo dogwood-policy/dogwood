@@ -234,7 +234,8 @@ type_expr   ::= ident { "::" ident }
 within      ::= "within" ( param_ref | integer time_unit )
 time_unit   ::= "s" | "m" | "h" | "d"
 
-call        ::= ident "(" [ call_arg { "," call_arg } ] ")"
+call        ::= call_name "(" [ call_arg { "," call_arg } ] ")"
+call_name   ::= ident        (* not a reserved macro name *)
 call_arg    ::= interval_lit | condition | term
 interval_lit::= integer time_unit
 
@@ -264,7 +265,9 @@ inside a macro body; the well-formedness pass rejects them elsewhere. Inside a
 `def temporal` body, conversely, a variable or binder must be one of them: a
 plain `ident` there is rejected, since expansion renames only `$t` and would keep
 it as written. An `integer` (with its sign) must fit `i64`; one that does not is
-rejected at parse time.
+rejected at parse time. A reserved macro name ([Macros](06-macros.md#reserved-names))
+followed by `(` is never a `call`: `tp(x)` is a `tp_op`, and `decimal("…")` a
+`decimal_lit`.
 
 ### 2.5 Information-provider invocations (no dedicated grammar)
 
@@ -1108,9 +1111,11 @@ the dialect additionally checks:
   type: the type the predicate action's context declares for a spliced
   `input` / `output` field, and the type the event schema declares for any
   other (`callerPrincipal`, `requestId`); a use of a bound variable must be
-  consistent with its declared type; an ordering comparison requires both
-  operands **numeric** (only `int` is numeric — an aggregate and a compound
-  arithmetic operand type as `int`, decimal is **not** numeric here); an
+  consistent with its declared type; an ordering comparison requires two
+  operands of one **numeric** type, two `int`s or two `decimal`s (an
+  aggregate and a compound arithmetic operand type as `int`); an ordering of
+  an `int` and a `decimal` is rejected (*"comparison requires operands of the
+  same numeric type"*), as Cedar does not convert between them; an
   equality requires equal types, or two entities when it does not have the
   shape of one that can bind a variable (a bare variable against a term that
   is not a variable and holds no wildcard, under `==` or `!=`): evaluation

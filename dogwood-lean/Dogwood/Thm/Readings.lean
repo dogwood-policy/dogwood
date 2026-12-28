@@ -155,7 +155,7 @@ theorem supervaluate_eq_some_iff {r : α} :
     · cases h
   · intro h
     have hex : ∃ r, ∀ ι', ι'.Completes ι → f ι' = r := ⟨r, h⟩
-    rw [dif_pos hex, Option.some.injEq]
+    rw [dite_eq_left hex, Option.some.injEq]
     obtain ⟨ι₀, h₀⟩ := exists_completes ι
     exact (hex.choose_spec ι₀ h₀).symm.trans (h ι₀ h₀)
 
@@ -178,7 +178,7 @@ theorem supervaluate_eq_none_iff :
       intro hne
       exact hno ⟨ι', h₁, h', fun heq => hne heq.symm⟩
   · rintro ⟨ι₁, ι₂, h₁, h₂, hne⟩
-    rw [dif_neg]
+    rw [dite_eq_right]
     rintro ⟨r, hr⟩
     exact hne ((hr ι₁ h₁).trans (hr ι₂ h₂).symm)
 

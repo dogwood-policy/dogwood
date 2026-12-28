@@ -197,7 +197,7 @@ theorem find?_converted_method {S : Cedar.Validation.Schema} :
     by_cases hn : name = m
     · subst hn; simp [List.find?, ho, Except.toOption]
     · have : (m == name) = false := by simp [Ne.symm hn]
-      simp only [List.find?, this, if_neg hn]
+      simp only [List.find?, this, ite_eq_right hn]
       exact find?_converted_method hms' name
 
 theorem mapM_preserves_name {g : Provider.MethodCall → Except String Dogwood.Spec.Provider.MethodCall} :

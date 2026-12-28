@@ -133,7 +133,7 @@ theorem sat_body (e : Event) (vis : Nat → Prop) (hvis : ∀ k, vis k) (v : Val
   simp only [body, Sat, transfersBefore, List.mem_filter, List.mem_range, Bool.and_eq_true]
   constructor
   · rintro ⟨k, hk, _, hw, hpred, htp⟩
-    simp only [Valuation.bindAll, Valuation.bind, if_true, Option.some.injEq] at htp
+    simp only [Valuation.bindAll, Valuation.bind, ite_true, Option.some.injEq] at htp
     exact ⟨k, ⟨Nat.lt_succ_of_le hk, (inWindow_iff n k).mp hw,
       (sat_transferPred ι e vis _ k).mp hpred⟩, htp⟩
   · rintro ⟨k, ⟨hk, hw, ht⟩, rfl⟩
@@ -184,7 +184,7 @@ theorem leafHolds_iff (n : Nat) (hn : n < 8) :
   have hval : ι.aggregateValue (transfersBefore n).length =
       some (.num (transfersBefore n).length) := by
     simp only [ImplChoices.aggregateValue, readLong]
-    rw [if_pos (by simp only [Int64.MIN, Int64.MAX]; omega)]
+    rw [ite_eq_left (by simp only [Int64.MIN, Int64.MAX]; omega)]
   have hvis : ∀ e k, schema.Visible history e k := fun _ _ => Or.inl universalPins_schema
   obtain ⟨p, hp⟩ : ∃ p, history[n]? = some p := ⟨history[n], List.getElem?_eq_getElem hn⟩
   simp only [PolicySet.LeafHolds, show policySet.schema = schema from rfl, φ_injected]
@@ -211,7 +211,8 @@ theorem leafHolds_iff (n : Nat) (hn : n < 8) :
 /-- The policy set is valid. -/
 theorem policySet_valid : policySet.Valid :=
   onePolicy_valid (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel)
+    (by rw [Dogwood.Thm.leafFindings_eq_isSafeB]; decide +kernel)
 
 /-! ## The decisions -/
 

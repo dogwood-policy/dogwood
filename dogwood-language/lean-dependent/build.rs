@@ -46,7 +46,7 @@ mod shared {
     use std::process::Command;
 
     /// The Lean version this crate's module is written for.
-    const LEAN_VERSION: &str = "4.34.0";
+    const LEAN_VERSION: &str = "4.36.0";
 
     /// This crate's Lake package and library.
     const PACKAGE: &str = "DogwoodLeanDependent";

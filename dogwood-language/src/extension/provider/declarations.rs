@@ -623,11 +623,11 @@ impl ParamType {
                         "?"
                     };
                     // A name that is not an identifier is written as a string,
-                    // as Cedar's own schema printer writes it.
+                    // as in Cedar's schema syntax, with the crate's escapes.
                     let name = if cedar_policy_core::ast::is_normalized_ident(name) {
                         name.clone()
                     } else {
-                        format!("\"{}\"", name.escape_debug())
+                        format!("\"{}\"", crate::escape::escape_debug(name))
                     };
                     attrs.push(format!("{name}{opt}: {}", ty.to_cedar_type_with(names)));
                 }

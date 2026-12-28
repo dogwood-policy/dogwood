@@ -153,7 +153,7 @@ theorem descend_of_pathType? : ∀ {p : Path} {rty : RecordType} {pre : Path} {a
     | none => rw [hq] at h; cases h
     | some q =>
       rw [hq] at h
-      simp only [Bool.or_true, if_true, Option.some.injEq] at h
+      simp only [Bool.or_true, ite_true, Option.some.injEq] at h
       exact ⟨q, rfl, by simp [descend, h]⟩
   | seg :: p, rty, pre, a, t, h => by
     rw [pathType?] at h
@@ -161,7 +161,7 @@ theorem descend_of_pathType? : ∀ {p : Path} {rty : RecordType} {pre : Path} {a
     | none => rw [hq] at h; cases h
     | some q =>
       rw [hq] at h
-      simp only [Bool.or_true, if_true] at h
+      simp only [Bool.or_true, ite_true] at h
       cases hty : q.getType with
       | record rty' =>
         rw [hty] at h
@@ -404,7 +404,7 @@ theorem pathProblem_none {C : ProviderCtx} {p : List String} {a' : Dogwood.Spec.
         cases r <;> rfl
       simp only [ProviderCtx.pathProblem, List.findSome?_eq_none_iff]
       intro ⟨uid, entry⟩ hmem
-      simp only [hroot, Bool.false_eq_true, if_false, hr?]
+      simp only [hroot, Bool.false_eq_true, ite_false, hr?]
       split
       · rfl
       · rename_i hadm
@@ -540,7 +540,7 @@ theorem typeIn?_of_argType? {C : ProviderCtx} {C' : TypingCtx} {e : ReqEnv}
   | set items => simp [ProviderCtx.argType?] at ht
   | field p =>
     rcases toSpec_field' hs with ⟨rest, rfl, rfl⟩ | ⟨r, rest, rfl, rfl⟩
-    · simp only [ProviderCtx.argType?, beq_self_eq_true, if_true, contextPathType?] at ht
+    · simp only [ProviderCtx.argType?, beq_self_eq_true, ite_true, contextPathType?] at ht
       split at ht
       · rename_i t' hres
         cases ht
@@ -679,7 +679,7 @@ theorem argTypes_nil {C : ProviderCtx} : (a : Provider.Arg) → (top : Bool) →
       cases top with
       | true => rfl
       | false =>
-        simp only [Bool.false_eq_true, if_false]
+        simp only [Bool.false_eq_true, ite_false]
         cases hh : C.envs.head? with
         | none => rfl
         | some e =>
@@ -880,7 +880,7 @@ theorem chain_nil {C : ProviderCtx} {d : ProviderDecl} {fn : Cedar.Spec.Name} :
       obtain ⟨hin, hch'⟩ := hch
       obtain ⟨hlen, hl⟩ := hlit m List.mem_cons_self md hmd
       have hx : cedarExtensionMethods.contains m.name = false := hext m List.mem_cons_self
-      rw [chainProblems, if_neg (by simp only [hx]; exact Bool.false_ne_true)]
+      rw [chainProblems, ite_eq_right (by simp only [hx]; exact Bool.false_ne_true)]
       simp only [hmd, List.append_eq_nil_iff]
       refine ⟨⟨?_, ?_⟩, chain_nil hrest hch' (fun x hx => hext x (List.mem_cons_of_mem _ hx))
         (fun x hx => hlit x (List.mem_cons_of_mem _ hx))⟩

@@ -23,28 +23,6 @@ namespace Dogwood.Frontend.Augment
 
 open CedarSchema
 
-/-! ## Namespace keys -/
-
-theorem nsKey_eq_ok {a : String} {k : Option String} (h : nsKey a = .ok k) :
-    k = if a.isEmpty then none else some a := by
-  unfold nsKey at h
-  by_cases hea : a.isEmpty
-  · simp only [hea, if_true, Except.ok.injEq] at h; simp [hea, h]
-  · by_cases hn : isName a
-    · simp only [hea, hn, if_true, Bool.false_eq_true, if_false, Except.ok.injEq] at h; simp [hea, h]
-    · simp [hea, hn] at h
-
-theorem nsKey_inj {a b : String} {k : Option String} (ha : nsKey a = .ok k) (hb : nsKey b = .ok k) :
-    a = b := by
-  have h1 := nsKey_eq_ok ha
-  have h2 := nsKey_eq_ok hb
-  rw [h1] at h2
-  by_cases hea : a.isEmpty <;> by_cases heb : b.isEmpty <;> simp only [hea, heb] at h2
-  · simp only [String.isEmpty_iff] at hea heb; rw [hea, heb]
-  · simp at h2
-  · simp at h2
-  · simpa using h2
-
 theorem getNs_of_actionAt {f : Fragment} {k : Option String} {id : String} {a : ActionDef}
     (h : actionAt f k id = some a) : ∃ nd, getNs f k = some nd ∧ nd.actions.lookup id = some a := by
   unfold actionAt at h
@@ -176,11 +154,11 @@ theorem addBoolToAction_contextAt {f f' : Fragment} {name nsName id nsName₀ id
       Option.some.injEq, SchemaType.record.injEq] at hc
     obtain ⟨rfl, rfl⟩ := hc
     simp [hns]
-  · rw [if_neg hsame]
+  · rw [ite_eq_right hsame]
     have : ¬ (nsName₀ = nsName ∧ id₀ = id) := by
       rintro ⟨rfl, rfl⟩
       exact hsame ⟨by rw [hk₀] at hk; simpa using hk, rfl⟩
-    rw [if_neg this]; exact hc
+    rw [ite_eq_right this]; exact hc
 
 theorem addBoolField_contextAt {f f' : Fragment} {field : ContextField} {nsName₀ id₀ : String}
     {k₀ : Option String} {attrs attrs₀ : List (String × AttrType)} {add : Bool} {S : String → Bool}
@@ -198,14 +176,14 @@ theorem addBoolField_contextAt {f f' : Fragment} {field : ContextField} {nsName�
       obtain ⟨ns, id⟩ := x
       refine ⟨_, addBoolToAction_contextAt hs hk₀ hc', ?_⟩
       by_cases hx : nsName₀ = ns ∧ id₀ = id
-      · rw [if_pos hx]
+      · rw [ite_eq_left hx]
         obtain ⟨rfl, rfl⟩ := hx
         refine extendsBy_congr (extendsBy_insert hext field.fieldName) fun key => ?_
         by_cases hk : key = field.fieldName
         · simp [hk]
         · have hb : (key == field.fieldName) = false := by simpa using hk
           simp [hb]
-      · rw [if_neg hx]
+      · rw [ite_eq_right hx]
         refine extendsBy_congr hext fun key => ?_
         have hd : (decide (nsName₀ = ns) && decide (id₀ = id)) = false := by
           by_cases h1 : nsName₀ = ns <;> simp_all
@@ -331,7 +309,7 @@ theorem writeSharedTypes_commonTypeAt {allAttrs : List (String × AttrType)} {f 
         simp only [Option.bind_some, lookup_insertKey]
         by_cases hs : sid = sid2
         · subst hs; exact ⟨c2, by simp, hc2⟩
-        · simp only [hs, if_false]
+        · simp only [hs, ite_false]
           rcases List.mem_append.mp hmem with hpre | hlast
           · obtain ⟨c, hc, hcty⟩ := hP nsName sid k hpre hk
             simp only [commonTypeAt, hnd, Option.bind_some] at hc
@@ -434,13 +412,13 @@ theorem insertProviderReferences_contextAt {f out : Fragment} {targets : List (S
         obtain ⟨rfl, rfl⟩ := hc'
         refine ⟨insertKey "providers" attr attrs2, by simp, ?_⟩
         have hmem : (nsName, id) ∈ pre ++ [(nsName, id)] := by simp
-        rw [if_pos hmem]
+        rw [ite_eq_left hmem]
         refine ⟨fun key hkey => ?_, attr, lookup_insertKey_self _ _ _, providersAttr_matches hattr⟩
         rw [lookup_insertKey_ne _ _ hkey]
         split at hinv
         · exact hinv.1 key hkey
         · rw [hinv]
-      · rw [if_neg hsame]
+      · rw [ite_eq_right hsame]
         refine ⟨attrs', hc', ?_⟩
         have hne : (nsName, id) ≠ (ns2, id2) := by
           rintro ⟨⟩
@@ -473,7 +451,7 @@ theorem assignSharedIds_lookup {f : Fragment} {nss : List String} {init ids : Li
             rw [lookup_insertKey]
             by_cases hx : nsName = x
             · simp [hx]
-            · simp only [hx, if_false]
+            · simp only [hx, ite_false]
               rcases List.mem_append.mp hmem with hpre | hlast
               · exact hP nsName hpre
               · simp at hlast; exact absurd hlast hx
@@ -503,7 +481,7 @@ theorem mergeProviderAttributes_lookup {target source r : List (String × AttrTy
         List.singleton_append, lookup_cons_eq, lookup_insertKey]
       by_cases hk : key = name
       · simp [hk]
-      · simp only [hk, if_false]
+      · simp only [hk, ite_false]
         apply hP key
         simpa [List.lookup_append, lookup_cons_eq, hk] using hkey) h
   exact this
@@ -603,7 +581,7 @@ theorem addProviderContextFields_contextAt {f f' : Fragment} {fields : List Prov
       refine ⟨attrs', hc', ?_⟩
       split
       · rename_i hmem
-        rw [if_pos hmem] at hinv
+        rw [ite_eq_left hmem] at hinv
         obtain ⟨sid, hsid⟩ := assignSharedIds_lookup hids nsName (mem_targetNamespaces hmem)
         have hS : sharedNameOf sharedIds nsName = sid := by simp [sharedNameOf, hsid]
         rw [hS] at hinv
@@ -626,7 +604,7 @@ theorem addProviderContextFields_contextAt {f f' : Fragment} {fields : List Prov
             obtain ⟨nd, hnd, _⟩ := getNs_of_actionAt ha
             rw [commonTypeAt_setAction hnd]; exact hP) hrefs
       · rename_i hmem
-        rw [if_neg hmem] at hinv; exact hinv
+        rw [ite_eq_right hmem] at hinv; exact hinv
 
 /-! ## The three passes together -/
 
@@ -669,11 +647,11 @@ theorem augmentSchema_context {F F' : Fragment} {decls : Option ProviderDecls.De
     refine ⟨attrs', hc', ?_⟩
     split
     · rename_i hmem
-      rw [if_pos hmem] at hP
+      rw [ite_eq_left hmem] at hP
       obtain ⟨S, newAttrs, hnew, hwith, hshared⟩ := hP
       exact ⟨attrsT, S, newAttrs, hext, hnew, hwith, hshared⟩
     · rename_i hmem
-      rw [if_neg hmem] at hP
+      rw [ite_eq_right hmem] at hP
       subst hP; exact hext
 
 end Dogwood.Frontend.Augment

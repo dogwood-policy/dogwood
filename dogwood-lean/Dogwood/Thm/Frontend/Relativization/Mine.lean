@@ -65,6 +65,7 @@ theorem pinned_injectPins {C : TypingCtx} : {Γ : Bindings} → {φ : Formula} �
       ⟨pin, Dogwood.Thm.universalPins_subset_pinsOf hdecl hpin, rfl⟩)⟩
   | _, _, .eq _ hl hr _ => ⟨term_pinned_injectPins hl, term_pinned_injectPins hr⟩
   | _, _, .ord _ hl hr => ⟨term_pinned_injectPins hl, term_pinned_injectPins hr⟩
+  | _, _, .ordDecimal _ hl hr => ⟨term_pinned_injectPins hl, term_pinned_injectPins hr⟩
   | _, .exist _ φ, .exist _ h => (pinned_injectPins h : (φ.injectPins C.events).Pinned C.events)
   | _, _, .tp _ => trivial
 

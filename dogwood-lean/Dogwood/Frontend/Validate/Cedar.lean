@@ -1,5 +1,6 @@
 import Dogwood.Frontend.Validate.Provider
 import Dogwood.Frontend.Resolve
+import Dogwood.Frontend.Validate.CedarIndex
 
 /-!
 # The Cedar side of validation: Cedar's validator, the context reads, and the leaves' facts
@@ -98,6 +99,30 @@ def noApplicableAction (l : Lowered) (pid : String) : Bool :=
       match Cedar.Validation.typeOf (Cedar.Validation.substituteAction env.reqty.action scope) ∅ env with
       | .ok (tx, _) => tx.typeOf == .bool .ff
       | .error _ => false
+
+/-- `noApplicableAction`, with the schema's lookups indexed once and the scope's conjuncts
+typechecked only as far as their type decides (`CedarIndex.typeOfSpine`). -/
+def noApplicableActionImpl (l : Lowered) (pid : String) : Bool :=
+  match (cedarPolicies l).find? (·.id == pid) with
+  | none => false
+  | some p =>
+    let scope : Cedar.Spec.Expr :=
+      .and p.principalScope.toExpr (.and p.actionScope.toExpr p.resourceScope.toExpr)
+    let ix := CedarIndex.SchemaIx.build l.schema.ets l.schema.acts
+    l.schema.environments.all fun env =>
+      match CedarIndex.typeOfSpine ix env.reqty env.reqty.action scope ∅ with
+      | .ok (tx, _) => tx.typeOf == .bool .ff
+      | .error _ => false
+
+/-- **The indexed scope check is the scope check.** -/
+@[csimp]
+theorem noApplicableAction_eq_impl : @noApplicableAction = @noApplicableActionImpl := by
+  funext l pid
+  simp only [noApplicableAction, noApplicableActionImpl]
+  split
+  · rfl
+  · rw [CedarIndex.environments_all]
+    simp only [CedarIndex.typeOfSpine_eq]
 
 /-- A character of a name in a message, around which a provider enum's exported name is not a
 whole name (crate `declared_enum_names`). -/

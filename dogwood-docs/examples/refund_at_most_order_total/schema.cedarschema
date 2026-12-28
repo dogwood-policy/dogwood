@@ -1,0 +1,8 @@
+namespace Shop {
+  entity Agent;
+  entity Store;
+  action "Order"  appliesTo { principal: [Agent], resource: [Store],
+                              context: { input: { orderId: String, total: decimal } } };
+  action "Refund" appliesTo { principal: [Agent], resource: [Store],
+                              context: { input: { orderId: String, amount: decimal } } };
+}

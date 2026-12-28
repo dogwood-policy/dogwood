@@ -40,10 +40,11 @@ validator applies the same rules (`extension/temporal/validate.rs`, `check_types
   `Long`, `String`, `Bool`, `decimal`, `Timepoint`, or an entity type the schema declares —
   and is not named after a Cedar request variable. The `for` variables of one aggregation have
   distinct names. A variable is used only where it is bound, so the condition is closed.
-* **Comparisons.** Ordering (`<`, `<=`, `>`, `>=`) applies only to two `Long`s. Equality
-  (`==`, `!=`) applies to two terms of the same type, which includes two `decimal`s and two
-  timepoints; two entities of different types may be compared, unless the equality can bind a
-  variable, in which case the types must be equal. A wildcard is not a comparison operand.
+* **Comparisons.** Ordering (`<`, `<=`, `>`, `>=`) applies only to two `Long`s or to two
+  `decimal`s. Equality (`==`, `!=`) applies to two terms of the same type, which includes
+  two `decimal`s and two timepoints. Two entities of different types may be compared, unless
+  the equality can bind a variable, in which case the types must be equal. A wildcard is not
+  a comparison operand.
 * **Arithmetic.** Every atom of a compound operand is a `Long`, and so is an aggregate.
 * **Aggregates.** A `sum`'s summand is a `Long` binder of its own `for` list.
 * **Predicates.** A predicate names a declared event signature, and each argument a declared
@@ -250,7 +251,7 @@ def Term.Simple : Term → Prop
   | .agg _ | .arith _ _ _ => False
   | _ => True
 
-/-- The ordering operators, which apply only to `Long`s. -/
+/-- The ordering operators, which apply only to two `Long`s or two `decimal`s. -/
 def CmpOp.IsOrder : CmpOp → Prop
   | .lt | .le | .gt | .ge => True
   | .eq | .ne => False
@@ -307,6 +308,8 @@ inductive Formula.WellTyped (C : TypingCtx) : Bindings → Formula → Prop
       EqCompatible l r τ₁ τ₂ → Formula.WellTyped C Γ (.cmp op l r)
   | ord {Γ op l r} : op.IsOrder → Term.Typed C Γ l (.cedar .int) →
       Term.Typed C Γ r (.cedar .int) → Formula.WellTyped C Γ (.cmp op l r)
+  | ordDecimal {Γ op l r} : op.IsOrder → Term.Typed C Γ l (.cedar (.ext .decimal)) →
+      Term.Typed C Γ r (.cedar (.ext .decimal)) → Formula.WellTyped C Γ (.cmp op l r)
   | exist {Γ x φ b} : Binder.sort? C.env.ets x = some b → Formula.WellTyped C (b :: Γ) φ →
       Formula.WellTyped C Γ (.exist x φ)
   | tp {Γ x} : Γ.lookup x = some .timepoint → Formula.WellTyped C Γ (.tp x)

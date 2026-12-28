@@ -4,11 +4,12 @@
 //! through equality: two timepoints may be compared with `==`, and a timepoint
 //! keeps aggregation rows distinct, but a timepoint is not ordered and is not an
 //! operand of arithmetic. Validation rejects a leaf that orders a timepoint
-//! (`check_types_for_action`) or computes with one (`check_arith_atoms`). The
+//! (`check_types_in_env`) or computes with one (`check_arith_atoms`). The
 //! specification gives such a comparison its meaning anyway, since its
-//! semantics is total: an ordering applies only to two integers and is false
-//! otherwise, and a compound operand with a timepoint atom denotes nothing, so
-//! the comparison is false (`dogwood-lean`, `CmpOp.Holds` and `Term.arith`).
+//! semantics is total: an ordering applies only to two integers or two
+//! decimals and is false otherwise, and a compound operand with a timepoint
+//! atom denotes nothing, so the comparison is false (`dogwood-lean`,
+//! `CmpOp.Holds` and `Term.arith`).
 //!
 //! The interpreter represents a timepoint by its index, an integer, so it would
 //! order two timepoints by position. The pin-relativization rewrite relies on

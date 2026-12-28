@@ -1,5 +1,6 @@
-// An entity type declared `external` (Cedar 4.14) has an enumerated entity type as its parent,
-// which no definition of it could list. Cedar rejects the schema, and so does the frontend.
+// An entity type declared `external` (Cedar 4.14) has an enumerated entity type as its parent.
+// Cedar 4.16 accepts the schema, and so does the frontend. Both reject the rule: the schema is
+// incomplete (Cedar), and an entity type has an enumerated ancestor (Dogwood).
 permit (principal, action == Drupe::Action::"Read", resource)
 when temporal {
     formerly within 1h Drupe::Action::"Login"::request{ input.user: context.input.user }

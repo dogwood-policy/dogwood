@@ -28,10 +28,10 @@ theorem pairLe_trans (a b c : String × String) (h₁ : pairLe a b = true) (h₂
     pairLe a c = true := by
   simp only [pairLe, Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true, beq_iff_eq] at *
   rcases h₁ with h₁ | ⟨e₁, h₁⟩ <;> rcases h₂ with h₂ | ⟨e₂, h₂⟩
-  · exact .inl (String.lt_trans h₁ h₂)
+  · exact .inl (Std.lt_trans h₁ h₂)
   · exact .inl (e₂ ▸ h₁)
   · exact .inl (e₁ ▸ h₂)
-  · exact .inr ⟨e₁.trans e₂, String.le_trans h₁ h₂⟩
+  · exact .inr ⟨e₁.trans e₂, Std.le_trans h₁ h₂⟩
 
 theorem pairLe_total (a b : String × String) : (pairLe a b || pairLe b a) = true := by
   simp only [pairLe, Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true, beq_iff_eq]
@@ -40,8 +40,8 @@ theorem pairLe_total (a b : String × String) : (pairLe a b || pairLe b a) = tru
   · by_cases h' : b.1 < a.1
     · exact .inr (.inl h')
     · have e : a.1 = b.1 :=
-        String.le_antisymm (String.not_lt.mp h') (String.not_lt.mp h)
-      rcases String.le_total a.2 b.2 with l | l
+        Std.le_antisymm (Std.not_lt.mp h') (Std.not_lt.mp h)
+      rcases Std.le_total (a := a.2) (b := b.2) with l | l
       · exact .inl (.inr ⟨e, l⟩)
       · exact .inr (.inr ⟨e.symm, l⟩)
 
@@ -49,10 +49,10 @@ theorem pairLe_antisymm (a b : String × String) (h₁ : pairLe a b = true) (h�
     a = b := by
   simp only [pairLe, Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true, beq_iff_eq] at *
   rcases h₁ with h₁ | ⟨e₁, h₁⟩ <;> rcases h₂ with h₂ | ⟨e₂, h₂⟩
-  · exact absurd h₂ (String.lt_asymm h₁)
-  · exact absurd (e₂ ▸ h₁) (String.lt_irrefl _)
-  · exact absurd (e₁ ▸ h₂) (String.lt_irrefl _)
-  · exact Prod.ext e₁ (String.le_antisymm h₁ h₂)
+  · exact absurd h₂ (Std.Asymm.asymm _ _ h₁)
+  · exact absurd (e₂ ▸ h₁) Std.lt_irrefl
+  · exact absurd (e₁ ▸ h₂) Std.lt_irrefl
+  · exact Prod.ext e₁ (Std.le_antisymm h₁ h₂)
 
 /-- The version hash does not depend on the order in which the rules are listed. -/
 theorem versionHash_perm {l₁ l₂ : List (String × String)} (h : l₁.Perm l₂)
@@ -67,9 +67,9 @@ theorem versionHash_kinds_perm {k₁ k₂ : List String} (h : k₁.Perm k₂)
     versionHash pairs schema k₁ keys = versionHash pairs schema k₂ keys := by
   have : k₁.mergeSort (fun a b => decide (a ≤ b)) = k₂.mergeSort (fun a b => decide (a ≤ b)) :=
     mergeSort_eq_of_perm _
-      (fun a b c h₁ h₂ => by simp only [decide_eq_true_eq] at *; exact String.le_trans h₁ h₂)
-      (fun a b => by simp only [Bool.or_eq_true, decide_eq_true_eq]; exact String.le_total a b)
-      (fun a b h₁ h₂ => by simp only [decide_eq_true_eq] at *; exact String.le_antisymm h₁ h₂) h
+      (fun a b c h₁ h₂ => by simp only [decide_eq_true_eq] at *; exact Std.le_trans h₁ h₂)
+      (fun a b => by simp only [Bool.or_eq_true, decide_eq_true_eq]; exact Std.le_total)
+      (fun a b h₁ h₂ => by simp only [decide_eq_true_eq] at *; exact Std.le_antisymm h₁ h₂) h
   simp only [versionHash, versionText, sortedKinds, this]
 
 end Dogwood.Thm.Frontend

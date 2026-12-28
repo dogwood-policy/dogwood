@@ -15,10 +15,10 @@ after midnight UTC on 2024-01-01.
 
 ## What's allowed on datetimes
 
-Unlike `decimal` (which is restricted to `==` and `!=`),
-`datetime` supports the full ordered comparison set: `==`, `!=`,
-`<`, `<=`, `>`, `>=`. The literal must be an ISO-8601 string in
-UTC (`Z` suffix).
+Unlike `decimal`, which has only the operators `==` and `!=` in a
+Cedar expression, `datetime` supports the full ordered comparison
+set: `==`, `!=`, `<`, `<=`, `>`, `>=`. The literal must be an
+ISO-8601 string in UTC (`Z` suffix).
 
 Datetime arithmetic — adding or subtracting a duration from
 `context.system.now` to express "within the last hour" — is

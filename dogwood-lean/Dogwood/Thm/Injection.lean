@@ -295,8 +295,8 @@ theorem pathType?_mono {present present' : Path → Bool} (h : ∀ q, present q 
       · have hr' : (qty.isRequired || present' (pre ++ [a])) = true := by
           simp only [Bool.or_eq_true] at hr ⊢
           exact hr.imp id (h _)
-        rw [if_pos hr] at hp
-        rw [if_pos hr']
+        rw [ite_eq_left hr] at hp
+        rw [ite_eq_left hr']
         cases p with
         | nil => exact hp
         | cons b p =>
@@ -305,7 +305,7 @@ theorem pathType?_mono {present present' : Path → Bool} (h : ∀ q, present q 
             simp only [hg] at hp ⊢
             exact pathType?_mono h rty' (pre ++ [a]) (b :: p) hp
           | _ => simp [hg] at hp
-      · rw [if_neg hr] at hp; cases hp
+      · rw [ite_eq_right hr] at hp; cases hp
 
 /-- A context's facts only add guards: a pin's reference, typed without facts, is typed with
 them. -/
@@ -369,6 +369,8 @@ theorem Formula.wellTyped_injectPins {C : TypingCtx} : {Γ : Bindings} → {φ :
     unfold EqCompatible at hc ⊢
     rwa [eqRestricted_injectPins]
   | _, _, .ord ho hl hr => .ord ho (Term.typed_injectPins hl) (Term.typed_injectPins hr)
+  | _, _, .ordDecimal ho hl hr =>
+    .ordDecimal ho (Term.typed_injectPins hl) (Term.typed_injectPins hr)
   | _, _, .exist hb h => .exist hb (Formula.wellTyped_injectPins h)
   | _, _, .tp h => .tp h
 

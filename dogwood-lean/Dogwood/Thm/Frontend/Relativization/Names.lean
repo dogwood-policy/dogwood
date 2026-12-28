@@ -121,7 +121,7 @@ theorem toDigits_inj : (m n : Nat) → Nat.toDigits 10 m = Nat.toDigits 10 n →
       decide
     have hdig : ∀ a b : Nat, a < 10 → b < 10 → Nat.digitChar a = Nat.digitChar b → a = b :=
       fun a b ha hb => hdig' a ha b hb
-    rw [Nat.toDigits_eq_if (by decide), Nat.toDigits_eq_if (b := 10) (n := n) (by decide)] at h
+    rw [Nat.toDigits_eq_ite (by decide), Nat.toDigits_eq_ite (b := 10) (n := n) (by decide)] at h
     split at h <;> split at h
     · simp only [List.cons.injEq, and_true] at h
       exact hdig m n (by assumption) (by assumption) h

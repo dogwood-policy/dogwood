@@ -102,7 +102,7 @@ theorem augment_changes_declared_only (h : augmentSchema F decls enums CF PF = .
       (hoistedAt CF nsName id key = true → attrs'.lookup key = some boolAttr) := by
   rw [(augment_lookup h hk hc hc' key (.inl hp)).2]
   by_cases hh : hoistedAt CF nsName id key = true
-  · simp only [hh, if_true, Option.some.injEq, true_implies]
+  · simp only [hh, ite_true, Option.some.injEq, true_implies]
     exact ⟨⟨fun e => e.symm, fun e => e.symm⟩, trivial⟩
   · simp only [Bool.not_eq_true] at hh
     simp [hh, ht]
@@ -118,7 +118,7 @@ theorem augment_never_removes (h : augmentSchema F decls enums CF PF = .ok F')
     rw [hc'] at hc''
     simp only [Option.some.injEq, SchemaType.record.injEq] at hc''
     obtain ⟨rfl, rfl⟩ := hc''
-    rw [if_pos hmem] at hP
+    rw [ite_eq_left hmem] at hP
     obtain ⟨_, _, _, _, _, ⟨_, pa, hpa, _⟩, _⟩ := hP
     simp [hpa]
   · have hp' : key ≠ "providers" ∨ (nsName, id) ∉ providerTargets PF := by
@@ -197,7 +197,7 @@ theorem find?_eq_lookup_toList {β : Type} (m : Map String β) (key : String) :
     by_cases hk : key = k
     · subst hk; simp [List.find?]
     · have : (k == key) = false := by simp [Ne.symm hk]
-      simp only [List.find?, this, if_neg hk]
+      simp only [List.find?, this, ite_eq_right hk]
       exact ih
 
 theorem find?_make {β : Type} (l : List (String × β)) (key : String) :
@@ -211,7 +211,7 @@ theorem find?_make {β : Type} (l : List (String × β)) (key : String) :
     by_cases hk : key = k
     · subst hk; simp [List.find?]
     · have : (k == key) = false := by simp [Ne.symm hk]
-      simp only [List.find?, this, if_neg hk]
+      simp only [List.find?, this, ite_eq_right hk]
       exact ih
 
 /-- The attributes the specification hoists for the temporal fields, each a required `Bool`

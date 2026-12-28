@@ -5,11 +5,11 @@ import Dogwood.Thm.Frontend.Relativization.Typed
 
 The relation the relativized leaves are read under (`RSat`) orders two timepoints by position,
 which the relativization rewrite's encodings need. On the authored part of a leaf it changes
-nothing (`xsat_ord_iff`): typing applies an ordering only to two `Long`s, and safety makes every
-variable an ordering reads one that the condition restricts, which holds a value rather than a
-timepoint in every satisfying assignment (`restricts_coarse`). The argument holds for every
-domain of the binders, including the specification's, in which an `exists` ranges over every
-value and every timepoint whatever its declared type.
+nothing (`xsat_ord_iff`): typing applies an ordering only to two `Long`s or two `decimal`s, and
+safety makes every variable an ordering reads one that the condition restricts, which holds a
+value rather than a timepoint in every satisfying assignment (`restricts_coarse`). The argument
+holds for every domain of the binders, including the specification's, in which an `exists`
+ranges over every value and every timepoint whatever its declared type.
 -/
 
 namespace Dogwood.Thm.Frontend
@@ -27,7 +27,7 @@ theorem coarseVar_bind {Γ : Bindings} {v : Valuation} {b : String × TType} {x 
     (hb : b.1 = x) (hyx : y ≠ x) {w : TVal} (h : CoarseVar Γ v y) : CoarseVar (b :: Γ) (v.bind x w) y := by
   intro ty w' hl hw
   rw [lookup_cons_of_ne (by rw [hb]; exact Ne.symm hyx)] at hl
-  simp only [Valuation.bind, if_neg hyx] at hw
+  simp only [Valuation.bind, ite_eq_right hyx] at hw
   exact h ty w' hl hw
 
 theorem coarseVar_unbind {Γ : Bindings} {v : Valuation} {b : String × TType} {x y : String}
@@ -35,7 +35,7 @@ theorem coarseVar_unbind {Γ : Bindings} {v : Valuation} {b : String × TType} {
   intro ty w' hl hw
   refine h ty w' ?_ ?_
   · rw [lookup_cons_of_ne (by rw [hb]; exact Ne.symm hyx)]; exact hl
-  · simp only [Valuation.bind, if_neg hyx]; exact hw
+  · simp only [Valuation.bind, ite_eq_right hyx]; exact hw
 
 theorem coarseVar_bindAll {Γ Δ : Bindings} {v : Valuation} {bs : List Binder}
     (hnames : Δ.map (·.1) = bs.map (·.name)) {y : String} (hy : y ∉ bs.map (·.name))
@@ -273,7 +273,7 @@ theorem xsat_ord_iff {dom : Domain} : (c : Condition) → {φ : Formula} → c.t
       have : ∀ a b, ¬ tpOrders op a b := by
         intro a b; cases op <;> simp_all [tpOrders, Dogwood.Spec.Temporal.CmpOp.IsOrder]
       simp [xHolds, this]
-    | ord ho h₁ h₂ =>
+    | ord ho h₁ h₂ | ordDecimal ho h₁ h₂ =>
       have hRfv : ∀ y ∈ l'.fv ++ r'.fv, R y := fun y hy => (hfv y hy).elim id fun h' => by
         cases op <;> simp_all [Formula.Restricts, Dogwood.Spec.Temporal.CmpOp.IsOrder]
       refine exists_congr fun a => exists_congr fun b => ?_

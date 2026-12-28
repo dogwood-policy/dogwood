@@ -1,9 +1,10 @@
-# 0201 — Decimals compare with `==` / `!=` only
+# 0201 — Decimals take only the operators `==` and `!=` in a Cedar expression
 
 Dogwood borrows Cedar's decimal type for fields like
 `SellShares.proceeds` (see 0006 for an earlier proceeds-style
-example). Decimals are deliberately restricted: you can ask
-*equal* or *not equal*, but you cannot order them.
+example). In a Cedar expression, decimals are restricted: you
+can ask *equal* or *not equal* with `==` and `!=`, and you order
+them with the decimal methods (`.lessThan(…)`), not with `<`.
 
 ```
 permit (
@@ -20,9 +21,10 @@ when {
 
 - A `decimal("...")` literal is the only way to write a decimal
   constant. The string form pins the precision exactly.
-- The validator only accepts `==` and `!=` on decimal operands.
-  Writing `context.output.proceeds < decimal("100.0")` would
-  fail type-checking — there is no `<` for decimals here.
+- In a Cedar expression, the validator only accepts `==` and
+  `!=` on decimal operands. Writing
+  `context.output.proceeds < decimal("100.0")` there fails
+  type-checking.
 - `output` is optional in the tool-action context, so reads of
   `context.output.X` should be guarded with `context has output`
   (or `if context has output then ... else ...`). The guard is
@@ -31,11 +33,12 @@ when {
 
 ## Patterns when you actually need a threshold
 
-If a policy needs an ordered comparison on a money-like value,
-reach for an integer-typed field instead. The shared schema
-exposes `context.input.shares` as `Long`, so a request-time
-threshold like "reject any sale of 1000+ shares" is expressible
-directly with `<` / `>=`. For aggregate amounts, sum an integer
-field inside a temporal `let total = sum a where ... in ...`
-aggregation and compare the integer total. Keep `proceeds` for
-presence checks (`!= decimal("0.0")`) and exact matches.
+To order a money-like `decimal` in a Cedar expression, use the
+decimal methods. For example, behind the `context has output`
+guard, `context.output.proceeds.lessThan(decimal("100.0"))`
+holds when the proceeds are less than 100. Inside
+`temporal { … }`, `<`, `<=`, `>` and `>=` order two decimals
+(see the Comparisons section of guide chapter 4). Write each
+literal bound as a decimal literal, such as `decimal("100.0")`.
+A `Long` does not order against a `decimal` in a Cedar
+expression or inside `temporal { … }`.

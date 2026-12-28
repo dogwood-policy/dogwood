@@ -1,0 +1,36 @@
+// Two actions whose input holds a decimal amount, and a principal with a
+// decimal attribute. Shared by the decimal ordering cases 1216-1226.
+namespace Drupe {
+  type ChargeInput = {
+    amount: decimal,
+    user: String
+  };
+
+  type RefundInput = {
+    amount: decimal,
+    user: String
+  };
+
+  entity Gateway;
+
+  entity OAuthUser = {
+    id: String,
+    refundLimit: decimal
+  };
+
+  action "Charge" appliesTo {
+    principal: [OAuthUser],
+    resource: [Gateway],
+    context: {
+      input: ChargeInput
+    }
+  };
+
+  action "Refund" appliesTo {
+    principal: [OAuthUser],
+    resource: [Gateway],
+    context: {
+      input: RefundInput
+    }
+  };
+}

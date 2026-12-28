@@ -289,7 +289,7 @@ public theorem sortedBy_equiv_implies_eq [LT β] [StrictLT β] (f : α → β) {
       exact (tail_sortedBy h₂)
       exact (sortedBy_equiv_implies_tail_equiv f h₁ h₂ h₃)
 
-public theorem sortedBy_cons [LT β] [StrictLT β] {f : α → β} {x : α} {ys : List α} :
+public theorem sortedBy_cons [LT β] {f : α → β} {x : α} {ys : List α} :
   SortedBy f ys →
   (∀ y, y ∈ ys → f x < f y) →
   SortedBy f (x :: ys)

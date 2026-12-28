@@ -46,7 +46,7 @@ theorem pathType?_of_descend' : ∀ {p : Path} {rty : RecordType} {pre : Path} {
         rw [hq'] at hd
         have := pathType?_of_descend' (pre := pre ++ [a]) hq' hd
         rw [pathType?, hq]
-        simp only [Bool.or_true, if_true, hty]
+        simp only [Bool.or_true, ite_true, hty]
         exact this
     | _ => rw [hty] at hd; simp [descend] at hd
 
@@ -154,7 +154,7 @@ theorem resolveOne_of_resolveScopePath' {S : Schema} {entry : ActionSchemaEntry}
       have := hdecl x hx
       rw [hn] at this; cases this
     unfold resolveScopePath at h h'
-    simp only [hne, hany, Bool.false_eq_true, if_false] at h h'
+    simp only [hne, hany, Bool.false_eq_true, ite_false] at h h'
     generalize hF : List.mergeSort _ _ = failed at h h'
     have hlen := congrArg List.length hF
     rw [List.length_mergeSort] at hlen
@@ -192,7 +192,7 @@ theorem resolveOne_of_pathProblem_scope {C : ProviderCtx} {e : ReqEnv} (he : e �
   have hr? : (if r.name == "principal" then some Root.principal
       else if r.name == "resource" then some Root.resource else none) = some r := by
     cases r <;> rfl
-  simp only [hroot, Bool.false_eq_true, if_false, Bool.not_true, hr?] at this
+  simp only [hroot, Bool.false_eq_true, ite_false, Bool.not_true, hr?] at this
   refine resolveOne_of_resolveScopePath' (rootType_mem he r) (fun x hx => ?_) (fun es seg h => ?_)
     (fun seg h => ?_)
   · simp only [admittedTypes, List.mem_filter] at hx
@@ -307,7 +307,7 @@ theorem argType?_root_attr (C : ProviderCtx) (e : ReqEnv) (r : Root) {first : St
   have hety : (if r.name == "principal" then some (rootType e Root.principal)
       else if r.name == "resource" then some (rootType e Root.resource) else none) =
       some (rootType e r) := by cases r <;> rfl
-  simp only [ProviderCtx.argType?, hroot, Bool.false_eq_true, if_false]
+  simp only [ProviderCtx.argType?, hroot, Bool.false_eq_true, ite_false]
   cases r <;> simp only [Root.name, rootType] at hety ⊢ <;> split <;> simp_all
 
 theorem scopeType_toSpec {C' : TypingCtx} {S : Schema} {e : ReqEnv} (hv : EnvView C' S e) :

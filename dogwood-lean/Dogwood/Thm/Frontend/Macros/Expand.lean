@@ -544,7 +544,7 @@ theorem expandExpr_eq : (e : Expr) → {defs : List MacroDef} → {e' : Expr} �
     simp only [expandExpr, bind_eq_ok] at h
     obtain ⟨args', ha, h⟩ := h
     obtain ⟨rfl, hx⟩ := expandExprs_eq args hargs ha
-    simp only [hq, if_true, pure_eq_ok] at h
+    simp only [hq, ite_true, pure_eq_ok] at h
     exact ⟨h.symm, hq, hx⟩
   | ⟨.paramRef _, _⟩, _, _, _, hm, _ => hm.elim
   | ⟨.extension t, _⟩, _, _, _, ⟨hr, _⟩, h => by

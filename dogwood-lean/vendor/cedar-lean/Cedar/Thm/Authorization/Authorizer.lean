@@ -14,10 +14,18 @@
  limitations under the License.
 -/
 
-import Cedar.Spec
-import Cedar.Thm.Authorization.Evaluator
-import Cedar.Thm.Data
-import Cedar.Thm.Validation.Typechecker.BinaryApp -- mapM'_asEntityUID_eq_entities
+module
+
+import Batteries.Data.Except
+public import Cedar.Spec
+public import Cedar.Thm.Authorization.Evaluator
+public import Cedar.Thm.Data
+import all Cedar.Data.Set
+import all Cedar.Spec.Authorizer
+import all Cedar.Spec.Policy
+import all Cedar.Thm.Data.Set
+
+@[expose] public section
 
 /-!
 This file contains useful lemmas about the `Authorizer` functions.
@@ -93,6 +101,19 @@ theorem error_policies_congr_evaluate {ps : Policies} {r₁ r₂ : Request} {es�
     simp only [errored, herr]
   rw [List.filterMap_congr heq]
 
+/--
+`isAuthorized` depends only on the sets of forbid-satisfied, permit-satisfied,
+and erroring policies.
+-/
+theorem isAuthorized_eq_of_satisfied_and_error_policies_eq
+  {r₁ r₂ : Request} {es₁ es₂ : Entities} {ps₁ ps₂ : Policies}
+  (hf : satisfiedPolicies .forbid ps₁ r₁ es₁ = satisfiedPolicies .forbid ps₂ r₂ es₂)
+  (hp : satisfiedPolicies .permit ps₁ r₁ es₁ = satisfiedPolicies .permit ps₂ r₂ es₂)
+  (he : errorPolicies ps₁ r₁ es₁ = errorPolicies ps₂ r₂ es₂) :
+  isAuthorized r₁ es₁ ps₁ = isAuthorized r₂ es₂ ps₂
+:= by
+  simp only [isAuthorized, hf, hp, he]
+
 theorem is_authorized_congr_evaluate {ps : Policies} {r₁ r₂ : Request} {es₁ es₂ : Entities}
   (heq : ∀ p ∈ ps, evaluate p.toExpr r₁ es₁ = evaluate p.toExpr r₂ es₂) :
   isAuthorized r₁ es₁ ps = isAuthorized r₂ es₂ ps
@@ -131,6 +152,16 @@ theorem alternate_errorPolicies_equiv_errorPolicies (policies : Policies) (reque
     intro pid p h₁ h₂ h₃
     exists p
     simp only [h₁, errored, h₂, reduceIte, h₃, and_self]
+
+theorem exists_hasError_of_mem_erroringPolicies {ps : Policies} {request : Request} {entities : Entities} {pid : PolicyID}
+  (h : pid ∈ (isAuthorized request entities ps).erroringPolicies) :
+  ∃ p ∈ ps, p.id = pid ∧ hasError p request entities = true
+:= by
+  unfold isAuthorized errorPolicies errored at h
+  simp only [apply_ite, ite_self, Set.mem_make, List.mem_filterMap,
+    Option.ite_none_right_eq_some, Option.some.injEq] at h
+  obtain ⟨p, hp, herr, hid⟩ := h
+  exact ⟨p, hp, hid, herr⟩
 
 theorem principal_eval_ok_means_principal_in_uid {policy : Policy} {request : Request} {entities : Entities} {uid: EntityUID} :
   evaluate policy.principalScope.toExpr request entities = .ok true →

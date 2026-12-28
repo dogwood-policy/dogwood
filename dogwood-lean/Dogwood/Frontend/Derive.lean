@@ -1,5 +1,6 @@
 import Dogwood.Frontend.Types
 import Dogwood.Frontend.Escape
+import Dogwood.Frontend.Index
 
 /-!
 # Event-schema derivation (WP2)
@@ -142,12 +143,109 @@ def declaredAs (f : Fragment) (ns : Option String) (base : String) : Option (Opt
     | some (_, ct) => some (some ct.ty)
     | none => if nsDef.entityTypes.any (·.1 == base) then some none else none
 
+/-- The action schema as derivation reads it: which namespaces it declares, and what each
+namespace declares under a basename (`declaredAs`). `Decls.ofFragment` looks a name up in the
+fragment's lists; the compiled code builds the declarations with `Decls.ofFragmentImpl` instead,
+which looks it up in an index of the fragment, and which `Decls.ofFragment_eq_impl` proves equal
+(crate `SchemaIndex`). -/
+structure Decls where
+  /-- Whether the fragment declares the namespace (crate `SchemaIndex::declares_namespace`). -/
+  declaresNamespace : Option String → Bool
+  /-- What the namespace declares under the basename. -/
+  declaredAs : Option String → String → Option (Option SchemaType)
+
+/-- The declarations of a fragment, read from its lists. -/
+def Decls.ofFragment (f : Fragment) : Decls :=
+  ⟨fun ns => (namespace? f ns).isSome, Dogwood.Frontend.Derive.declaredAs f⟩
+
+/-! ### Indexed declarations
+
+`declaredAs` finds the namespace in the fragment's list of them and the basename in the
+namespace's lists of common and entity types, so resolving the `n` references of a fragment that
+declares `n` types takes time quadratic in `n` (an MCP schema declares a common type for each
+tool's input and output). `Decls.ofFragmentImpl` indexes the fragment once instead, as the crate's
+`SchemaIndex` does: a hash map from each namespace to its index, which maps each basename to the
+first common type of that name and keeps its entity types' basenames in a hash set. A name looked
+up in it is the one the lists give, `Decls.ofFragment_eq_impl`, and its `csimp` attribute makes
+the compiled code build the indexed declarations wherever `Decls.ofFragment` is called;
+`Decls.ofFragment` stays the definition the proofs are about. -/
+
+/-- The declarations of one namespace, by basename: the first common type of each name, and the
+names of its entity types (crate `SchemaIndex::common_types`, `SchemaIndex::entity_types`). -/
+structure NsIndex where
+  commonTypes : Std.HashMap String SchemaType
+  entityTypes : Std.HashSet String
+
+/-- A namespace's index. -/
+def NsIndex.ofNamespace (nsDef : NamespaceDef) : NsIndex :=
+  { commonTypes := nsDef.commonTypes.foldl (fun m p => m.insertIfNew p.1 p.2.ty) ∅
+    entityTypes := Std.HashSet.ofList (nsDef.entityTypes.map (·.1)) }
+
+/-- What the namespace declares under a basename, as `declaredAs`. -/
+def NsIndex.declaredAs (i : NsIndex) (base : String) : Option (Option SchemaType) :=
+  match i.commonTypes[base]? with
+  | some ty => some (some ty)
+  | none => if i.entityTypes.contains base then some none else none
+
+/-- The fragment's index: each namespace's index, keeping the first declaration of a namespace
+(crate `SchemaIndex::new`). -/
+def indexFragment (f : Fragment) : Std.HashMap (Option String) NsIndex :=
+  f.foldl (fun m p => m.insertIfNew p.1 (NsIndex.ofNamespace p.2)) ∅
+
+/-- `declaredAs`, looked up in the fragment's index. -/
+def declaredAsIndexed (idx : Std.HashMap (Option String) NsIndex) (ns : Option String)
+    (base : String) : Option (Option SchemaType) :=
+  match idx[ns]? with
+  | some i => i.declaredAs base
+  | none => none
+
+/-- `Decls.ofFragment`, indexed once: each lookup takes expected constant time. -/
+def Decls.ofFragmentImpl (f : Fragment) : Decls :=
+  let idx := indexFragment f
+  ⟨idx.contains, declaredAsIndexed idx⟩
+
+/-- A namespace's index declares what its lists do. -/
+theorem NsIndex.declaredAs_ofNamespace (nsDef : NamespaceDef) (base : String) :
+    (NsIndex.ofNamespace nsDef).declaredAs base =
+      match nsDef.commonTypes.find? (·.1 == base) with
+      | some (_, ct) => some (some ct.ty)
+      | none => if nsDef.entityTypes.any (·.1 == base) then some none else none := by
+  simp only [NsIndex.declaredAs, NsIndex.ofNamespace,
+    Index.foldl_insertIfNew_empty_getElem? (fun p : String × CommonType => p.1)
+      (fun p => p.2.ty),
+    Std.HashSet.contains_ofList]
+  cases nsDef.commonTypes.find? (·.1 == base) with
+  | some p => rfl
+  | none =>
+    simp only [Option.map_none]
+    congr 1
+    simp [List.any_eq_true]
+
+/-- **The indexed declarations are the fragment's.** -/
+@[csimp]
+theorem Decls.ofFragment_eq_impl : @Decls.ofFragment = @Decls.ofFragmentImpl := by
+  funext f
+  simp only [Decls.ofFragment, Decls.ofFragmentImpl, Decls.mk.injEq]
+  constructor
+  · funext ns
+    rw [Std.HashMap.contains_eq_isSome_getElem?, indexFragment,
+      Index.foldl_insertIfNew_empty_getElem? (fun p : Option String × NamespaceDef => p.1)
+        (fun p => NsIndex.ofNamespace p.2)]
+    simp [namespace?]
+  · funext ns base
+    simp only [Derive.declaredAs, namespace?, declaredAsIndexed, indexFragment,
+      Index.foldl_insertIfNew_empty_getElem? (fun p : Option String × NamespaceDef => p.1)
+        (fun p => NsIndex.ofNamespace p.2)]
+    cases f.find? (·.1 == ns) with
+    | none => rfl
+    | some p => exact (NsIndex.declaredAs_ofNamespace p.2 base).symm
+
 /-- The first of the candidates that declares something, and what. -/
-def firstDeclared (f : Fragment) :
+def firstDeclared (f : Decls) :
     List (Option String × String) → Option (Option String × Option SchemaType)
   | [] => none
   | (ns, base) :: rest =>
-    match declaredAs f ns base with
+    match f.declaredAs ns base with
     | some d => some (ns, d)
     | none => firstDeclared f rest
 
@@ -172,7 +270,7 @@ not a record: a primitive, a set, a reference into `__cedar`, to an entity type,
 namespace, or a bare reference to nothing. A qualified reference into a declared namespace to
 neither a common nor an entity type is an error. `fuel` is what is left of the depth bound: the
 crate's depth `d` is `maxRecordDepth + 1 - d` here, and each alias hop takes one. -/
-def resolveToRecordF (f : Fragment) :
+def resolveToRecordF (f : Decls) :
     Nat → SchemaType → Option String →
       Except String (Option (List (String × AttrType) × Option String))
   | 0, _, _ =>
@@ -192,12 +290,12 @@ def resolveToRecordF (f : Fragment) :
           | some (targetNs, some ty') => resolveToRecordF f fuel ty' targetNs
           | some (_, none) => pure none
           | none =>
-            if (full.splitOn "::").length > 1 && cands.any (fun c => (namespace? f c.1).isSome) then
+            if (full.splitOn "::").length > 1 && cands.any (fun c => f.declaresNamespace c.1) then
               throw s!"type reference `{full}` does not resolve to a declared common type"
             else pure none
 
 /-- `resolveToRecordF` at the crate's depth `depth`. -/
-def resolveToRecord (f : Fragment) (ty : SchemaType) (home : Option String) (depth : Nat) :
+def resolveToRecord (f : Decls) (ty : SchemaType) (home : Option String) (depth : Nat) :
     Except String (Option (List (String × AttrType) × Option String)) :=
   resolveToRecordF f (maxRecordDepth + 1 - depth) ty home
 
@@ -215,7 +313,7 @@ def attrsToNodes (node : SchemaType → Nat → Except String (DerivedFieldNode 
 types) is a group of its members' nodes, any other type a leaf with its rendered text. `nodes`
 counts the nodes produced so far in the group being spliced; `fuel` is what is left of the depth
 bound, as in `resolveToRecordF`, and a member is one level deeper. -/
-def typeToNodeF (f : Fragment) :
+def typeToNodeF (f : Decls) :
     Nat → SchemaType → Option String → Nat → Except String (DerivedFieldNode × Nat)
   | 0, _, _, _ =>
     throw s!"event-schema field record nests deeper than {maxRecordDepth} levels; the action \
@@ -233,7 +331,7 @@ def typeToNodeF (f : Fragment) :
       | none => pure (.leaf (.cedar (renderType 0 ty)), nodes + 1)
 
 /-- `typeToNodeF` at the crate's depth `depth`. -/
-def typeToNode (f : Fragment) (ty : SchemaType) (home : Option String) (depth nodes : Nat) :
+def typeToNode (f : Decls) (ty : SchemaType) (home : Option String) (depth nodes : Nat) :
     Except String (DerivedFieldNode × Nat) :=
   typeToNodeF f (maxRecordDepth + 1 - depth) ty home nodes
 
@@ -241,7 +339,7 @@ def typeToNode (f : Fragment) (ty : SchemaType) (home : Option String) (depth no
 when the action has no `appliesTo`, its context is not a record, it has no such attribute, or the
 attribute is not a record. The context's members resolve in the namespace the context record
 was declared in. -/
-def contextSubrecord (f : Fragment) (action : ActionDef) (home : Option String) (attr : String) :
+def contextSubrecord (f : Decls) (action : ActionDef) (home : Option String) (attr : String) :
     Except String (List (String × DerivedFieldNode)) := do
   match action.appliesTo with
   | none => pure []
@@ -261,7 +359,8 @@ def contextSubrecord (f : Fragment) (action : ActionDef) (home : Option String) 
 /-- What deriving a declaration's fields reads: the fragment, the action, its id and namespace,
 and the declaration's kind. -/
 structure Ctx where
-  fragment : Fragment
+  /-- The action schema, with its lookups. -/
+  fragment : Decls
   actionId : String
   kind : String
   action : ActionDef
@@ -350,7 +449,7 @@ def deriveType (c : Ctx) (path : List String) : TypeExpr → List Pin →
 end
 
 /-- The event of one declaration on one action (crate `derive_one`). -/
-def deriveOne (f : Fragment) (nsPath : List String) (home : Option String) (actionId : String)
+def deriveOne (f : Decls) (nsPath : List String) (home : Option String) (actionId : String)
     (action : ActionDef) (decl : EventDecl) : Except String DerivedEvent := do
   let c : Ctx := { fragment := f, actionId, kind := decl.kind, action, home }
   let acc ← deriveSpecs c [] decl.fields ⟨[], [], []⟩
@@ -396,9 +495,10 @@ def nsPath : Option String → List String
 /-- The events of the declarations on each action of the fragment: namespaces in the fragment's
 order, actions in name order, declarations in order. -/
 def deriveEvents (f : Fragment) (decls : List EventDecl) : Except String (List DerivedEvent) :=
+  let d := Decls.ofFragment f
   f.flatMapM fun (ns, nsDef) =>
     nsDef.actions.flatMapM fun (id, action) =>
-      decls.mapM (deriveOne f (nsPath ns) ns id action)
+      decls.mapM (deriveOne d (nsPath ns) ns id action)
 
 /-- An interval as written, `<amount><unit>` (crate `Interval::render`). -/
 def renderInterval (i : Interval) : String :=

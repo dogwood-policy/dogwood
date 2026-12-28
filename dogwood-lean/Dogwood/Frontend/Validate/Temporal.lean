@@ -20,8 +20,8 @@ The crate's validator checks each hoisted temporal leaf (`TemporalDialect::valid
    `resource.<path>` resolves, with one type, on every admitted entity type;
 7. **time dependence** (`check_tp_dependence`);
 8. **types** (`check_types`), in every request environment: `tp` binds a `Timepoint`, an
-   ordering compares two `Long`s, an equality two compatible types, a compound's atoms are
-   `Long`s, and a predicate argument has a type its field can hold;
+   ordering compares two `Long`s or two `decimal`s, an equality two compatible types, a compound's
+   atoms are `Long`s, and a predicate argument has a type its field can hold;
 9. **summands** (`check_sum_summands`);
 10. **validity rules** (`validity::check_leaf`): the `for` variables of an aggregation are
     distinct; every binder's type is declared; every optional attribute a request path reads is
@@ -496,7 +496,10 @@ def comparisonProblem (S : Schema) (e : ReqEnv) (Γ : Bindings) (op : CmpOp) (l 
   match termSort S e Γ l, termSort S e Γ r with
   | some τ₁, some τ₂ =>
     if op.isOrder then
-      if τ₁ == .cedar .int && τ₂ == .cedar .int then none
+      let ordered := fun (τ : TType) => τ == .cedar .int || τ == .cedar (.ext .decimal)
+      if ordered τ₁ && τ₁ == τ₂ then none
+      else if ordered τ₁ && ordered τ₂ then
+        some s!"comparison requires operands of the same numeric type, got `{renderSort τ₁}` and `{renderSort τ₂}`"
       else some s!"comparison requires numeric operands on both sides, got `{renderSort τ₁}` and `{renderSort τ₂}`"
     else if τ₁ == τ₂ || (eqRestricted? l r == none &&
         match τ₁, τ₂ with

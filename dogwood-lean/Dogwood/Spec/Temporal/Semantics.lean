@@ -131,9 +131,10 @@ def CVal.ofTVal : TVal → CVal
   | .val v => .ofValue v
   | .tp k => .tp k
 
-/-- Equality is domain equality; ordering requires two integers and is false
-otherwise (a `decimal` is equality-only in the temporal sub-language, and a
-timepoint is equality-only). -/
+/-- Equality is domain equality; ordering requires two integers or two
+decimals and is false otherwise (a timepoint is equality-only, and a `Long` is
+not ordered with a `decimal`). Two decimals compare by value, as Cedar's
+`lessThan` and `lessThanOrEqual` compare them. -/
 def CmpOp.Holds : CmpOp → CVal → CVal → Prop
   | .eq, a, b => a = b
   | .ne, a, b => a ≠ b
@@ -141,6 +142,10 @@ def CmpOp.Holds : CmpOp → CVal → CVal → Prop
   | .le, .num m, .num n => m ≤ n
   | .gt, .num m, .num n => m > n
   | .ge, .num m, .num n => m ≥ n
+  | .lt, .val (.ext (.decimal d₁)), .val (.ext (.decimal d₂)) => d₁ < d₂
+  | .le, .val (.ext (.decimal d₁)), .val (.ext (.decimal d₂)) => d₁ ≤ d₂
+  | .gt, .val (.ext (.decimal d₁)), .val (.ext (.decimal d₂)) => d₁ > d₂
+  | .ge, .val (.ext (.decimal d₁)), .val (.ext (.decimal d₂)) => d₁ ≥ d₂
   | _, _, _ => False
 
 /-! ## Implementation-defined behavior -/

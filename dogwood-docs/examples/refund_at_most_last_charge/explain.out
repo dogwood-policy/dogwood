@@ -1,0 +1,12 @@
+Only past events from this request's principal count.
+
+Rule 1
+PERMIT any principal to perform any action on any resource
+
+@id("refund_at_most_last_charge")
+FORBID any principal to perform refund on any resource
+  when:
+    for some output last_charge charge:
+      a lookup_customer response with this request's customerId and output last_charge = charge and sessionId = the request's system sessionId occurred within the last 24 hours
+      and no lookup_customer response for that customerId with any output last_charge and sessionId = the request's system sessionId has occurred since then
+      and the request's amount > charge

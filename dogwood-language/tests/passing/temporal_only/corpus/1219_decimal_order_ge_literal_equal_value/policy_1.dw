@@ -1,0 +1,23 @@
+// Permit a Refund when the same user made a Charge of at least 100.00 in the
+// last hour. The ordering compares the logged amount `c` with a decimal
+// literal, in the body of `formerly`. The rule does not read the refund
+// amount, and each trace has a Refund of 1.0.
+// No rule permits a Charge, so each Charge decides false.
+//
+//   trace_1: Charge 100.0, the literal's value in another spelling -> permit.
+//            As text, "100.0" sorts before "100.00", so a text comparison
+//            would deny.
+//   trace_2: Charge 99.9999 -> deny.
+//   trace_3: Charge 100.0001 -> permit.
+
+permit (
+    principal,
+    action == Drupe::Action::"Refund",
+    resource
+)
+when temporal {
+    exists (c: decimal). formerly within 1h (
+        Drupe::Action::"Charge"::request{ input.user: context.input.user, input.amount: c }
+        && c >= decimal("100.00")
+    )
+};

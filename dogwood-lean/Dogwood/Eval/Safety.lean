@@ -7,7 +7,11 @@ import Dogwood.Eval.Candidates
 (`Formula.Restricts`), iterating each `&&` chain to its closure, without repetitions (each round
 keeps every variable once, so nested chains stay small). `safeB R φ` decides
 `Formula.Safe`. `Dogwood.Thm.restrictsB_iff` and `Dogwood.Thm.safeB_iff` prove them equal to the
-relations. They are not part of the specification: the conformance harness runs them.
+relations. They are not part of the specification. They recompute each `&&` node's closure in
+rounds, each recomputing both operands, which is about `(n + 1)!` on a chain of `n` conjuncts: the
+validator and the conformance harness run `Dogwood.Eval.Fast.fastIsSafeB` instead, which agrees with
+`isSafeB` (`Dogwood.Thm.Fast.fastIsSafeB_eq_isSafeB`). Proofs by `decide` use these: the kernel
+does not reliably reduce `fastIsSafeB`'s maps.
 -/
 
 namespace Dogwood.Eval

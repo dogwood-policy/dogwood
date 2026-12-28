@@ -20,9 +20,11 @@ assignment and each of its errors (two `@id`s on a rule among them), `distincter
 distincters (one with white space around it and one with a comment after it, both rejected, and
 one a keyword), `many_*` the multi-entry lowering and each error it can return with the entry it
 belongs to, `schema_*` the JSON form of annotations and nested namespaces, `escape_*` strings,
-entity and action ids, patterns, annotations and provider arguments with characters Rust's
-`escape_debug` and `{:?}` write as `\u{…}` (in the rules' text, their revisions and the
-validator's messages).
+entity and action ids, patterns, annotations and provider arguments with characters Dogwood's
+escaping (that of Rust 1.100.1's `escape_debug` and `{:?}`) writes as `\u{…}` (in the rules'
+text, their revisions and the validator's messages), `macro_*` a built-in form under a reserved
+name that the parser must not read as a macro call (a `def temporal` body that is only `tp(?t)`,
+a `decimal("…")` argument).
 
 The groups `ManyTemporal`, `ManyProviders` and `ManyMixed` are made by the bridge from corpus
 bundles (`--many K`): each multi-entry bundle takes the schemas of its first directory, one entry

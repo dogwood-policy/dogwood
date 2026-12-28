@@ -48,6 +48,28 @@ glued_for      = @{ "for"      ~ ident_char }
 glued_where    = @{ "where"    ~ ident_char }
 glued_within   = @{ "within"   ~ ident_char }
 
+// The reserved macro names (`RESERVED_MACRO_NAMES` in `macros/mod.rs`; a
+// test keeps the two lists equal). No macro may be defined under one of
+// these names, so a reserved name followed by `(` is never a macro call:
+// `call` refuses it with `!(reserved_call_name ~ "(")`, and the parse falls
+// through to the built-in form, `tp_op` for `tp(t)` and `decimal_lit` for
+// `decimal("1.5")`, or fails. The trailing `!ident_char` keeps a longer name such as
+// `ipv4(…)` or `counter(…)` a call. Like the `glued_x` guards, it is used
+// only inside a negative lookahead, so it adds no pairs and no expected
+// tokens to an error message.
+//
+// A name must come before any name that is its prefix (`formerly` before
+// `for`): the choice commits to the first alternative that matches, and a
+// failing `!ident_char` after it does not retry a later one, so `for` first
+// would hide `formerly`. A test checks that no reserved name parses as a call.
+reserved_call_name = @{
+    ( "decimal" | "datetime" | "duration" | "ip"
+    | "let" | "in" | "where" | "formerly" | "for" | "sum" | "count" | "tp"
+    | "previous" | "since"
+    | "true" | "false"
+    ) ~ !ident_char
+}
+
 // Macro sigils.
 //
 //   ?p — value parameter reference (the call-site argument is spliced
@@ -257,7 +279,9 @@ cmp_op     = { "<=" | ">=" | "!=" | "==" | "<" | ">" }
 // just the value, spliced into a comparison operand at call sites). A
 // `call` is admitted last so a macro that produces an agg-expression can
 // fill this slot; the `sum`/`count` keywords come first so they win over a
-// bare-identifier call.
+// bare-identifier call. `call` never takes a reserved name (see
+// `reserved_call_name`), so a body that is just `tp(?t)` fails this
+// alternative and is read as a condition.
 agg_expr   = { sum_expr | count_expr | call }
 sum_expr   = { !glued_sum ~ "sum" ~ binder_slot ~ for_binders ~ !glued_where ~ "where" ~ condition }
 count_expr = { !glued_count ~ "count" ~ for_binders ~ !glued_where ~ "where" ~ condition }
@@ -303,7 +327,9 @@ time_unit      = { "s" | "m" | "h" | "d" }
 // `interval_lit` is tried first so `1h` is taken as an interval; a bare
 // integer with no time unit (e.g. `5`) fails it and falls through to a
 // `term`.
-call          = { ident ~ "(" ~ call_arg_list? ~ ")" }
+//
+// The name is never a reserved one (`reserved_call_name`).
+call          = { !(reserved_call_name ~ "(") ~ ident ~ "(" ~ call_arg_list? ~ ")" }
 call_arg_list = { call_arg ~ ("," ~ call_arg)* }
 call_arg      = { interval_lit | condition | term }
 interval_lit  = { integer ~ time_unit }

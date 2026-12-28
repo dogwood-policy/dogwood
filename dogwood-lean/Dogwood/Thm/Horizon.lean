@@ -256,6 +256,9 @@ theorem Formula.WellTyped.windowsNonneg {C : TypingCtx} : {Γ : Bindings} → {�
   | _, _, .ord _ hl hr => fun w hw => by
     simp only [Formula.windows, List.mem_append] at hw
     exact hw.elim ((Term.Typed.windowsNonneg hl) w) ((Term.Typed.windowsNonneg hr) w)
+  | _, _, .ordDecimal _ hl hr => fun w hw => by
+    simp only [Formula.windows, List.mem_append] at hw
+    exact hw.elim ((Term.Typed.windowsNonneg hl) w) ((Term.Typed.windowsNonneg hr) w)
   | _, _, .exist _ h => fun w hw => (Formula.WellTyped.windowsNonneg h) w (by simpa [Formula.windows] using hw)
   | _, _, .tp _ => fun w hw => by simp [Formula.windows] at hw
 

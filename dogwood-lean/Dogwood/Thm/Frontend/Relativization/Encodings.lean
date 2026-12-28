@@ -97,7 +97,7 @@ theorem length_filter_range_le (L : Nat) (f : Nat → Bool) : ((List.range L).fi
 theorem aggregateValue_of_le {ι : ImplChoices} {N : Int} (h₀ : 0 ≤ N) (h : N ≤ Int64.MAX) :
     ι.aggregateValue N = some (.num N) := by
   simp only [ImplChoices.aggregateValue, readLong]
-  rw [if_pos ⟨by simp only [Int64.MIN]; omega, h⟩]
+  rw [ite_eq_left ⟨by simp only [Int64.MIN]; omega, h⟩]
 
 /-- The `Long` a count that fits is bound to. -/
 def longOf (N : Int) : TVal := .val (.prim (.int (Int64.ofInt N)))
@@ -263,7 +263,7 @@ theorem rsat_encodePrevious {μ : Span → Condition} {Vis : Nat → Prop}
       simp only [List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp, forall_eq] at h
       obtain ⟨hf, _, _, hlt₁, hlt₂⟩ := h
       obtain ⟨m, hmj, hiwm, hvm, hm⟩ := (rsat_muAnchor hμ hw _ j).mp hf
-      simp only [Valuation.bind, if_pos, Option.some.injEq] at hm
+      simp only [Valuation.bind, ite_eq_left, Option.some.injEq] at hm
       subst hm
       have hVk' : (V.bind tk (.tp m)) tj = some (.tp k) := by simp [Valuation.bind, hjk, hVj]
       have hVi' : (V.bind tk (.tp m)) ti = some (.tp j) := by simp [Valuation.bind, hik, hVi]
