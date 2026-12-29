@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-e7cd2770.js";
+            window.path_to_searchindex_js = "../searchindex-63bbc6cd.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-4898fe3c.js"></script>
+        <script src="../toc-24428457.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -390,7 +390,8 @@ type_expr   ::= ident { "::" ident }
 within      ::= "within" ( param_ref | integer time_unit )
 time_unit   ::= "s" | "m" | "h" | "d"
 
-call        ::= ident "(" [ call_arg { "," call_arg } ] ")"
+call        ::= call_name "(" [ call_arg { "," call_arg } ] ")"
+call_name   ::= ident        (* not a reserved macro name *)
 call_arg    ::= interval_lit | condition | term
 interval_lit::= integer time_unit
 
@@ -419,7 +420,9 @@ inside a macro body; the well-formedness pass rejects them elsewhere. Inside a
 <code>def temporal</code> body, conversely, a variable or binder must be one of them: a
 plain <code>ident</code> there is rejected, since expansion renames only <code>$t</code> and would keep
 it as written. An <code>integer</code> (with its sign) must fit <code>i64</code>; one that does not is
-rejected at parse time.</p>
+rejected at parse time. A reserved macro name (<a href="06-macros.html#reserved-names">Macros</a>)
+followed by <code>(</code> is never a <code>call</code>: <code>tp(x)</code> is a <code>tp_op</code>, and <code>decimal("…")</code> a
+<code>decimal_lit</code>.</p>
 <h3 id="25-information-provider-invocations-no-dedicated-grammar"><a class="header" href="#25-information-provider-invocations-no-dedicated-grammar">2.5 Information-provider invocations (no dedicated grammar)</a></h3>
 <p>An information-provider invocation has <strong>no dedicated syntax</strong>: it is an
 ordinary Cedar expression (<a href="#23-core-expressions-cedar-derived">§2.3</a>) whose
@@ -1152,9 +1155,11 @@ predicate arg must match its declared field
 type: the type the predicate action’s context declares for a spliced
 <code>input</code> / <code>output</code> field, and the type the event schema declares for any
 other (<code>callerPrincipal</code>, <code>requestId</code>); a use of a bound variable must be
-consistent with its declared type; an ordering comparison requires both
-operands <strong>numeric</strong> (only <code>int</code> is numeric — an aggregate and a compound
-arithmetic operand type as <code>int</code>, decimal is <strong>not</strong> numeric here); an
+consistent with its declared type; an ordering comparison requires two
+operands of one <strong>numeric</strong> type, two <code>int</code>s or two <code>decimal</code>s (an
+aggregate and a compound arithmetic operand type as <code>int</code>); an ordering of
+an <code>int</code> and a <code>decimal</code> is rejected (<em>“comparison requires operands of the
+same numeric type”</em>), as Cedar does not convert between them; an
 equality requires equal types, or two entities when it does not have the
 shape of one that can bind a variable (a bare variable against a term that
 is not a variable and holds no wildcard, under <code>==</code> or <code>!=</code>): evaluation

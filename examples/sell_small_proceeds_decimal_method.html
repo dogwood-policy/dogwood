@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-e7cd2770.js";
+            window.path_to_searchindex_js = "../searchindex-63bbc6cd.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-4898fe3c.js"></script>
+        <script src="../toc-24428457.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -182,10 +182,12 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="sell_small_proceeds_decimal_method"><a class="header" href="#sell_small_proceeds_decimal_method">sell_small_proceeds_decimal_method</a></h1>
-<p>Decimal <code>.lessThan(...)</code> method call — how decimals are ordered. Cedar decimals
-are <strong>not</strong> comparable with <code>&lt;</code> / <code>&lt;=</code> (those do not type-check on <code>decimal</code>);
-you must use the decimal comparison methods (<code>lessThan</code>, <code>lessThanOrEqual</code>,
-<code>greaterThan</code>, <code>greaterThanOrEqual</code>).</p>
+<p>Decimal <code>.lessThan(...)</code> method call, which is how a Cedar expression orders
+decimals. In a Cedar expression, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code> and <code>&gt;=</code> do not type-check on
+<code>decimal</code>, so use the decimal comparison methods (<code>lessThan</code>,
+<code>lessThanOrEqual</code>, <code>greaterThan</code>, <code>greaterThanOrEqual</code>). Inside
+<code>temporal { … }</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code> and <code>&gt;=</code> order two decimals (see
+<a href="../../guide/04-temporal-expressions.html#comparisons">Comparisons</a>).</p>
 <p>Here the policy permits <code>SellShares</code> only when the (optional) output’s
 <code>proceeds</code> is below <code>decimal("0.5")</code>. Because <code>output</code> is an optional context
 attribute, the condition guards it with <code>context has output</code> before projecting
@@ -194,8 +196,9 @@ attribute, the condition guards it with <code>context has output</code> before p
 schema has no <code>severityScore</code> action field to compare against.</p>
 <p>Referenced by <code>guide/02-policy-language.md</code> — The Policy Language.</p>
 <h2 id="policy"><a class="header" href="#policy">Policy</a></h2>
-<pre><code class="language-text">// Decimals are ordered with the decimal comparison methods, not &lt; / &lt;=
-// (which do not type-check on decimals). Guard the optional output first.
+<pre><code class="language-text">// In a Cedar expression, decimals are ordered with the decimal comparison
+// methods, not &lt;, &lt;=, &gt; or &gt;= (which do not type-check on decimals there).
+// Guard the optional output first.
 @id("sell_small_proceeds")
 permit ( principal, action == Drupe::Action::"SellShares", resource )
 when { context has output &amp;&amp; context.output.proceeds.lessThan(decimal("0.5")) };

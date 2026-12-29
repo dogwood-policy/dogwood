@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-e7cd2770.js";
+            window.path_to_searchindex_js = "../searchindex-63bbc6cd.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-4898fe3c.js"></script>
+        <script src="../toc-24428457.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -636,11 +636,14 @@ full rule at <a href="../examples/sell_not_blocked_string.html"><code>examples/s
 <p><strong>Bool</strong> is compared with <code>== true</code> / <code>== false</code>.</p>
 </li>
 <li>
-<p><strong>Decimal</strong> supports <strong>equality only</strong> (<code>==</code> / <code>!=</code>). Ordered comparison on decimals does
-<strong>not</strong> type-check — use the decimal methods (<code>.lessThan</code>, etc.) instead (runnable as a
-full rule at <a href="../examples/sell_nonzero_proceeds_decimal.html"><code>examples/sell_nonzero_proceeds_decimal/</code></a>):</p>
+<p><strong>Decimal</strong>: in a Cedar expression, <code>==</code> and <code>!=</code> are the only operators on a decimal.
+<code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code> and <code>&gt;=</code> do not type-check there, so order decimals with the decimal
+methods, <code>.lessThan</code> and the others. The rule below uses <code>!=</code> (runnable as a full rule
+at <a href="../examples/sell_nonzero_proceeds_decimal.html"><code>examples/sell_nonzero_proceeds_decimal/</code></a>):</p>
 <pre><code class="language-text">when { context has output &amp;&amp; context.output.proceeds != decimal("0.0") };
 </code></pre>
+<p>Inside <code>temporal { … }</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code> and <code>&gt;=</code> order two decimals (see
+<a href="04-temporal-expressions.html#comparisons">Comparisons</a>).</p>
 </li>
 <li>
 <p><strong>Datetime</strong> supports the full ordered set, so you can express time windows directly
@@ -813,9 +816,10 @@ error.</p>
 </tbody>
 </table>
 </div>
-<p>Note the decimal comparison methods — since <code>&lt;</code>/<code>&lt;=</code>/<code>&gt;</code>/<code>&gt;=</code> do not type-check on
-decimals, these methods are how you order decimals (a full rule using <code>.lessThan</code> on a decimal output
-field is runnable at <a href="../examples/sell_small_proceeds_decimal_method.html"><code>examples/sell_small_proceeds_decimal_method/</code></a>):</p>
+<p>In a Cedar expression, <code>&lt;</code>/<code>&lt;=</code>/<code>&gt;</code>/<code>&gt;=</code> do not type-check on decimals, so these methods
+are how a Cedar expression orders decimals (a full rule using <code>.lessThan</code> on a decimal
+output field is runnable at
+<a href="../examples/sell_small_proceeds_decimal_method.html"><code>examples/sell_small_proceeds_decimal_method/</code></a>):</p>
 <pre><code class="language-text">context.output.severityScore.lessThan(decimal("0.5"))
 context.input.tags.contains("approved")
 ip("192.168.1.5").isInRange(ip("192.168.0.0/16"))
@@ -906,8 +910,9 @@ not use these:</p>
 <li><strong>The colon scope form <code>principal : Type</code></strong> — rejected; use <code>principal is Type</code>.</li>
 <li><strong><code>action is Type</code></strong> in a scope — the <code>is</code> form is not valid on the action slot.</li>
 <li><strong><code>Type::{ … }</code></strong> entity-initializer syntax — parses but is not supported.</li>
-<li><strong>Ordered comparison on decimals</strong> (<code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>) does not type-check — use
-the decimal comparison methods. Equality (<code>==</code> / <code>!=</code>) does work.</li>
+<li><strong>Ordered comparison on decimals</strong> (<code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>) in a Cedar expression does not
+type-check. Use the decimal comparison methods there. Equality (<code>==</code> / <code>!=</code>) does work.
+(Inside <code>temporal { … }</code>, the operators order two decimals.)</li>
 <li><strong>Integer <code>2^63</code></strong> as a bare literal — out of range (only reachable via negation).</li>
 </ul>
 <hr>

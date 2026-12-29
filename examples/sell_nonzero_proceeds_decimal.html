@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-e7cd2770.js";
+            window.path_to_searchindex_js = "../searchindex-63bbc6cd.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-4898fe3c.js"></script>
+        <script src="../toc-24428457.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -182,13 +182,17 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="sell_nonzero_proceeds_decimal"><a class="header" href="#sell_nonzero_proceeds_decimal">sell_nonzero_proceeds_decimal</a></h1>
-<p>Decimal supports <strong>equality only</strong> (<code>==</code> / <code>!=</code>); ordered comparison on
-decimals does not type-check. This policy permits <code>SellShares</code> only when the
-sale’s <code>proceeds</code> is not zero, using <code>!=</code>. The optional <code>output</code> attribute is
-guarded first with <code>context has output</code> before its field is read.</p>
+<p>In a Cedar expression, <code>==</code> and <code>!=</code> are the only operators on a decimal, and
+<code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code> and <code>&gt;=</code> do not type-check there. Inside
+<code>temporal { … }</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code> and <code>&gt;=</code> order two decimals (see
+<a href="../../guide/04-temporal-expressions.html#comparisons">Comparisons</a>). This
+policy permits <code>SellShares</code> only when the sale’s <code>proceeds</code> is not zero, using
+<code>!=</code>. The optional <code>output</code> attribute is guarded first with
+<code>context has output</code> before its field is read.</p>
 <p>Referenced by <code>guide/02-policy-language.md</code> — The Policy Language.</p>
 <h2 id="policy"><a class="header" href="#policy">Policy</a></h2>
-<pre><code class="language-text">// Decimal supports equality only (== / !=); guard the optional output first.
+<pre><code class="language-text">// In a Cedar expression, == and != are the only operators on a decimal. Guard
+// the optional output first.
 @id("sell_nonzero_proceeds")
 permit ( principal, action == Drupe::Action::"SellShares", resource )
 when { context has output &amp;&amp; context.output.proceeds != decimal("0.0") };

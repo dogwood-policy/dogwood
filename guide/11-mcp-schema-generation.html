@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-e7cd2770.js";
+            window.path_to_searchindex_js = "../searchindex-63bbc6cd.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-4898fe3c.js"></script>
+        <script src="../toc-24428457.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -206,6 +206,9 @@
 <li>A <code>string</code> with <code>enum</code> → an enumerated entity type. For example, the input field <code>senum</code> of the tool <code>T</code>, with <code>"enum": ["a", "b"]</code>, becomes <code>entity T_Input_senum enum ["a", "b"]</code>.</li>
 </ul>
 <p>In a trace, write a <code>datetime</code>, <code>duration</code>, <code>ipaddr</code>, or <code>decimal</code> value as Cedar writes it, such as <code>datetime("2026-01-01T10:00:00Z")</code>, <code>duration("1h")</code>, <code>ip("127.0.0.1")</code>, or <code>decimal("1.5")</code>. A <code>decimal</code> can also be written as <code>1.5</code>, but not as <code>1</code>, which is a <code>Long</code>. Write an enumerated value as an entity of its type, such as <code>Drupe::T_Input_senum::"a"</code>. If a <code>request</code> event gives another value, such as a string, in its request context or its logged record, the decision is <code>Deny</code>. If a history event, such as a <code>response</code>, gives one in its logged record, the authorizer rejects the event and does not add it to the history.</p>
+<p>Cedar holds a <code>decimal</code> with at most four digits after the decimal point. Thus a <code>number</code> with more digits, such as <code>42.12345</code>, is not a <code>decimal</code> that Cedar accepts.</p>
+<p>A tool can return such a number in a field that the generated schema declares <code>decimal</code>. Then the authorizer rejects the <code>response</code> event and does not add it to the history. No temporal condition can match that event. A <code>request</code> event with such a number in its input gets the decision <code>Deny</code>. To keep these events, round the numbers to four fractional digits before the events get to the authorizer.</p>
+<p>A temporal condition can order two <code>decimal</code> values, such as a refund amount and an earlier charge, with <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, and <code>&gt;=</code>. See <a href="04-temporal-expressions.html#comparisons">Comparisons</a>.</p>
 <h2 id="how-generation-works"><a class="header" href="#how-generation-works">How generation works</a></h2>
 <p><code>mcp_to_cedar_schema(manifest_json)</code> produces the <code>.cedarschema</code> string using the embedded Drupe template; <code>mcp_to_cedar_schema_with_template(manifest_json, template)</code> uses a template you supply. Internally the generator:</p>
 <ol>

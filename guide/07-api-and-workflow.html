@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-e7cd2770.js";
+            window.path_to_searchindex_js = "../searchindex-63bbc6cd.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-4898fe3c.js"></script>
+        <script src="../toc-24428457.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -508,6 +508,7 @@ impl Value {
     pub fn extension(constructor: &amp;str, arg: &amp;str) -&gt; Value;   // Cedar extension value, e.g. ("datetime", "2024-01-01T00:00:00Z")
     pub fn dom_eq(&amp;self, other: &amp;Value) -&gt; bool;               // equality of values (below)
     pub fn as_int(&amp;self) -&gt; Option&lt;i64&gt;;                       // integer view; None if not an Int
+    pub fn order(&amp;self, other: &amp;Value) -&gt; Option&lt;Ordering&gt;;    // order of two Ints, or of two decimals (below)
     pub fn is_null(&amp;self) -&gt; bool;
     pub fn canonical(&amp;self) -&gt; Value;                          // the one representative of the value
     pub fn canonical_decimal(spelling: &amp;str) -&gt; Option&lt;String&gt;; // "02.50" -&gt; "2.5"
@@ -522,10 +523,11 @@ impl Event {
 </span><span class="boring">fn main() {
 </span>builder.request_context("system", "now", Value::extension("datetime", "2024-01-01T00:00:00Z"))
 <span class="boring">}</span></code></pre>
-<p>Values compare as the specification’s Cedar values do (<code>dom_eq</code>):</p>
+<p>Values compare and order as the specification’s Cedar values do (<code>dom_eq</code>, <code>order</code>):</p>
 <ul>
 <li><strong><code>Null</code> is an absent value.</strong> A logged <code>null</code> is a field that is not logged: a <code>*</code> wildcard does not match it, a variable does not bind to it, and a pin does not file under it. A <code>null</code> in the request context or in an entity attribute is absent too, for temporal conditions and for Cedar alike (<code>context.input has tag</code> is false for <code>tag: null</code>).</li>
 <li><strong>Decimals compare by value</strong>: <code>02.5</code>, <code>2.5</code> and <code>2.50</code> are one decimal, in logged values, pins and <code>decimal("…")</code> literals.</li>
+<li><strong><code>order</code> orders two integers, or two decimals by value</strong>, as Cedar’s <code>lessThan</code> orders decimals: <code>9.5</code> comes before <code>10.25</code>. It returns <code>None</code> for any other pair, such as an <code>Int</code> and a <code>Decimal</code>, or a decimal that Cedar does not accept. A temporal condition orders values as <code>order</code> does (see <a href="04-temporal-expressions.html#comparisons">Comparisons</a>).</li>
 <li><strong>An array is a set</strong>: <code>["a", "b"]</code>, <code>["b", "a"]</code> and <code>["b", "a", "a"]</code> are one value.</li>
 </ul>
 <p><code>canonical()</code> returns the one representative of a value under that equality (decimals respelled, sets sorted and deduplicated, <code>null</code> members and elements dropped), and <code>Event::canonical()</code> canonicalizes every value of an event; an engine that stores values as text stores this form, so that equal values are stored alike. A canonical event decides exactly as the original does.</p>
@@ -673,7 +675,7 @@ impl TemporalField {
 <span class="boring">}</span></code></pre>
 <ul>
 <li><strong><code>determining()</code></strong> lists the same rules as <code>reason()</code>: for an <code>Allow</code> every satisfied <code>permit</code>, for an explicit <code>Deny</code> every satisfied <code>forbid</code>, for an implicit or fail-closed <code>Deny</code> none. It is sorted by id, so its order does not depend on Cedar’s hash set or on rule positions. <code>reason()</code> keeps the engine’s order.</li>
-<li><strong>The revision</strong> is a SHA-256 of the canonical lowered rule: its effect, scope and Cedar condition, with each hoisted leaf’s content (pins injected, action scope resolved) in place of its positional name. Spans, comments, formatting, annotations (<code>@id</code> included), the rule’s position and the id are excluded, and macro binders are alpha-normalized (macro expansion names them by byte offset). So a reorder, an insertion elsewhere, a restyle or a rename keeps the revision, and a semantic edit (a window, an effect, a scope, a predicate, a Cedar condition, or an event-schema pin that changes what a leaf means) changes it. A rule removed and later re-added verbatim gets its old revision back. <code>(id, revision)</code> names one rule text exactly.</li>
+<li><strong>The revision</strong> is a SHA-256 of the canonical lowered rule: its effect, scope and Cedar condition, with each hoisted leaf’s content (pins injected, action scope resolved) in place of its positional name. Spans, comments, formatting, annotations (<code>@id</code> included), the rule’s position and the id are excluded, and macro binders are alpha-normalized (macro expansion names them by byte offset). So a reorder, an insertion elsewhere, a restyle or a rename keeps the revision, and a semantic edit (a window, an effect, a scope, a predicate, a Cedar condition, or an event-schema pin that changes what a leaf means) changes it. A rule removed and later re-added verbatim gets its old revision back. <code>(id, revision)</code> names one rule text exactly. The rule’s strings, ids and patterns are written with the escapes of Rust 1.100.1’s <code>escape_debug</code>, whatever Rust release builds the crate, so the revision does not depend on the compiler.</li>
 <li><strong>The version</strong> is the deployment generation and a hash over the sorted <code>(id, revision)</code> pairs, the augmented Cedar schema (canonical JSON), the decision kinds and the partition keys. <code>Response::policy_set()</code> carries it when the set has stable ids, so each reported <code>PolicyRef</code> resolves against the deployment it was decided under. <code>Authorizer::policy_set_version()</code> reads the current one under every id source.</li>
 <li><strong>Never silently dropped.</strong> With stable ids, a determining (or erroring) policy id that the policy engine reports but the set does not contain is an engine fault: the decision fails closed, a <code>Deny</code> with no supporting policies and an error naming the id. Under positional ids such an id is still dropped, as before, so existing deployments keep their behavior.</li>
 <li><strong>Erroring policies.</strong> <code>erroring()</code> lists the policies that raised an evaluation error (Cedar skips them), with the error. The text of every error is still in <code>errors()</code>. It is filled by policy engines that override <code>PolicyEngine::authorize</code> (the built-in Cedar engine does).</li>

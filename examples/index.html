@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-e7cd2770.js";
+            window.path_to_searchindex_js = "../searchindex-63bbc6cd.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-4898fe3c.js"></script>
+        <script src="../toc-24428457.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -247,6 +247,8 @@
 <tr><td><a href="./read_prev_login.html">read_prev_login</a></td><td><code>previous within 1h</code>: permit a <code>Read</code> only if the <strong>immediately preceding</strong></td></tr>
 <tr><td><a href="./read_prev_login_success.html">read_prev_login_success</a></td><td><code>previous</code> with a <strong>response predicate</strong> and an <strong>output-field filter</strong>.</td></tr>
 <tr><td><a href="./read_since_login.html">read_since_login</a></td><td>Positive-left <code>since within 1h</code>: the left operand must have **held</td></tr>
+<tr><td><a href="./refund_at_most_last_charge.html">refund_at_most_last_charge</a></td><td>This bundle exercises <code>&gt;</code> between a request’s <code>decimal</code> amount and a</td></tr>
+<tr><td><a href="./refund_at_most_order_total.html">refund_at_most_order_total</a></td><td>This bundle exercises <code>&gt;</code> between two <code>decimal</code>s, a refund amount and an</td></tr>
 <tr><td><a href="./refund_budget_settled_plus_current.html">refund_budget_settled_plus_current</a></td><td>&gt; <strong>EXPERIMENTAL.</strong> This bundle uses arithmetic in temporal comparison</td></tr>
 <tr><td><a href="./sell_after_2024_datetime.html">sell_after_2024_datetime</a></td><td>A single <code>datetime</code> literal compared with an ordinary comparison operator</td></tr>
 <tr><td><a href="./sell_after_approval_valid_ticker.html">sell_after_approval_valid_ticker</a></td><td>Two Dogwood clause forms combined on a single rule:</td></tr>
@@ -255,7 +257,7 @@
 <tr><td><a href="./sell_like_a_prefix.html">sell_like_a_prefix</a></td><td>The <code>like</code> operator matches a string against a wildcard pattern, where <code>*</code></td></tr>
 <tr><td><a href="./sell_logical_grouping.html">sell_logical_grouping</a></td><td>Logical connectives <code>||</code>, <code>&amp;&amp;</code>, and <code>!</code> with parenthesized grouping to override</td></tr>
 <tr><td><a href="./sell_nested_if_threshold.html">sell_nested_if_threshold</a></td><td>Nested <code>if/then/else</code> used as an <strong>operand</strong> rather than a top-level</td></tr>
-<tr><td><a href="./sell_nonzero_proceeds_decimal.html">sell_nonzero_proceeds_decimal</a></td><td>Decimal supports <strong>equality only</strong> (<code>==</code> / <code>!=</code>); ordered comparison on</td></tr>
+<tr><td><a href="./sell_nonzero_proceeds_decimal.html">sell_nonzero_proceeds_decimal</a></td><td>In a Cedar expression, <code>==</code> and <code>!=</code> are the only operators on a decimal, and</td></tr>
 <tr><td><a href="./sell_not_blocked_string.html">sell_not_blocked_string</a></td><td>String inequality (<code>!=</code>) — one of the two operators strings support (<code>==</code> and</td></tr>
 <tr><td><a href="./sell_not_test_tickers_like.html">sell_not_test_tickers_like</a></td><td>The <code>like</code> string-pattern operator used under <code>unless</code> as a denylist idiom: a</td></tr>
 <tr><td><a href="./sell_or_approve_action_in.html">sell_or_approve_action_in</a></td><td><code>action in [ ... ]</code>: list-membership matching on the action. This rule permits</td></tr>
@@ -263,7 +265,7 @@
 <tr><td><a href="./sell_shares_temporal_subexpr.html">sell_shares_temporal_subexpr</a></td><td>A <code>temporal { ... }</code> marker used as a <strong>sub-expression</strong> inside a larger Cedar</td></tr>
 <tr><td><a href="./sell_small_non_amzn.html">sell_small_non_amzn</a></td><td>A core (single-request) rule mixing <code>when</code> and <code>unless</code>: permit selling under</td></tr>
 <tr><td><a href="./sell_small_only.html">sell_small_only</a></td><td>The canonical five-part rule shape: annotation + effect + parenthesized scope</td></tr>
-<tr><td><a href="./sell_small_proceeds_decimal_method.html">sell_small_proceeds_decimal_method</a></td><td>Decimal <code>.lessThan(...)</code> method call — how decimals are ordered. Cedar decimals</td></tr>
+<tr><td><a href="./sell_small_proceeds_decimal_method.html">sell_small_proceeds_decimal_method</a></td><td>Decimal <code>.lessThan(...)</code> method call, which is how a Cedar expression orders</td></tr>
 <tr><td><a href="./sell_threshold_by_stock.html">sell_threshold_by_stock</a></td><td>An <code>if / then / else</code> used as the whole body of a <code>when</code> clause reads like a</td></tr>
 <tr><td><a href="./sell_two_when_small_amzn.html">sell_two_when_small_amzn</a></td><td>Two <code>when</code> clauses stacked on one rule are implicitly conjoined: <strong>both</strong> must</td></tr>
 <tr><td><a href="./sell_unless_huge.html">sell_unless_huge</a></td><td>Basic <code>unless { ... }</code> clause: permit <code>SellShares</code> <em>unless</em> the order is</td></tr>
