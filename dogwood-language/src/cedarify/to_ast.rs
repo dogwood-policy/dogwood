@@ -30,7 +30,7 @@ use std::sync::Arc;
 
 use cedar_policy_core::ast::{self as cedar_ast, Expr as AstExpr, ExprBuilder, Name};
 use cedar_policy_core::expr_builder::ExprBuilder as _;
-use cedar_policy_core::parser::Loc;
+use cedar_policy_core::parser::{Loc, SourceText};
 
 use super::{Ctx, ScopedAction};
 use crate::ast::{BinOp, Expr, ExprKind, UnOp};
@@ -39,8 +39,8 @@ use crate::extension::{Dialect, Extension};
 
 /// A `()`-data `ast` expression builder positioned at `span` within the
 /// `.dw` source `src`. Every node this builds carries the matching [`Loc`].
-fn at(src: &Arc<str>, span: Span) -> ExprBuilder<()> {
-    let loc = Loc::new(span.start..span.end, Arc::clone(src));
+fn at(src: &SourceText, span: Span) -> ExprBuilder<()> {
+    let loc = Loc::new(span.start..span.end, src.clone());
     ExprBuilder::new().with_source_loc(&loc)
 }
 
@@ -52,7 +52,7 @@ pub(super) fn lower_expr(
     expr: &Expr,
     action: &ScopedAction,
     ctx: &mut Ctx,
-    src: &Arc<str>,
+    src: &SourceText,
 ) -> Result<AstExpr, RawCedarifyError> {
     let span = expr.span;
     let b = || at(src, span);
@@ -221,7 +221,7 @@ fn lower_attribute_base(
     attr: Option<&String>,
     action: &ScopedAction,
     ctx: &mut Ctx,
-    src: &Arc<str>,
+    src: &SourceText,
 ) -> Result<AstExpr, RawCedarifyError> {
     if matches!(base.kind, ExprKind::Var(cedar_ast::Var::Context)) {
         if let Some(attr) = attr.filter(|a| crate::api::is_hoisted_name(a)) {
@@ -284,7 +284,7 @@ fn rename_enum_literal(
     lit.clone()
 }
 
-fn lower_unary(op: UnOp, arg: AstExpr, src: &Arc<str>, span: Span) -> AstExpr {
+fn lower_unary(op: UnOp, arg: AstExpr, src: &SourceText, span: Span) -> AstExpr {
     let b = || at(src, span);
     match op {
         UnOp::Not => b().not(arg),
@@ -313,7 +313,7 @@ fn lower_unary(op: UnOp, arg: AstExpr, src: &Arc<str>, span: Span) -> AstExpr {
 /// Desugar a surface binary op onto two already-lowered operands, stamping
 /// the node's `.dw` span. `>`/`>=`/`!=` desugar to `!(…)` via the builder;
 /// the decimal comparison methods become two-arg `ExtensionFunctionApp`s.
-fn lower_binary(op: BinOp, l: AstExpr, r: AstExpr, src: &Arc<str>, span: Span) -> AstExpr {
+fn lower_binary(op: BinOp, l: AstExpr, r: AstExpr, src: &SourceText, span: Span) -> AstExpr {
     let b = || at(src, span);
     match op {
         BinOp::Eq => b().is_eq(l, r),
@@ -350,7 +350,7 @@ fn lower_binary(op: BinOp, l: AstExpr, r: AstExpr, src: &Arc<str>, span: Span) -
 fn ext_call<const N: usize>(
     fn_name: &str,
     args: [AstExpr; N],
-    src: &Arc<str>,
+    src: &SourceText,
     span: Span,
 ) -> AstExpr {
     let name = Name::parse_unqualified_name(fn_name)
@@ -520,7 +520,7 @@ fn peel_provider_chain(expr: &Expr, ctx: &Ctx) -> Result<Option<PeeledChain>, Ra
 
 /// Apply a trailing native-Cedar projection (`.field` accesses after the
 /// provider's eager method chain) onto the hoisted value.
-fn apply_cedar_projection(base: AstExpr, trailing: &[(String, Span)], src: &Arc<str>) -> AstExpr {
+fn apply_cedar_projection(base: AstExpr, trailing: &[(String, Span)], src: &SourceText) -> AstExpr {
     let mut expr = base;
     for (attr, span) in trailing {
         expr = at(src, *span).get_attr(expr, attr.as_str().into());
@@ -542,7 +542,7 @@ fn lower_provider_invocation(
     action: &ScopedAction,
     body_base: usize,
     ctx: &mut Ctx,
-    src: &Arc<str>,
+    src: &SourceText,
     span: Span,
 ) -> Result<AstExpr, RawCedarifyError> {
     let key = invocation.key();

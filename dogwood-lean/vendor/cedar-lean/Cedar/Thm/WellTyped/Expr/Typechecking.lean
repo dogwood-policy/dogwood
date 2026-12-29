@@ -14,12 +14,20 @@
  limitations under the License.
 -/
 
-import Cedar.Thm.WellTyped.Expr.Definition
-import Cedar.Thm.WellTyped.Expr.TypeLifting
+module
+
+public import Cedar.Thm.WellTyped.Expr.Definition
+public import Cedar.Thm.WellTyped.Expr.TypeLifting
+import all Cedar.Validation.Typechecker -- lemmas about the internals of `typeOf`
+import all Cedar.Validation.TypedExpr -- unfolds `TypedExpr.liftBoolTypes`
+import all Cedar.Validation.Types -- unfolds `CedarType.liftBoolTypes`, `BoolType.lift`
+import all Cedar.Validation.Subtyping -- unfolds `subty`
 
 /-!
 This file contains expression-kind-specific lemmas of the theorem `typechecked_is_well_typed_after_lifting`
 -/
+
+@[expose] public section
 
 namespace Cedar.Thm
 
@@ -491,7 +499,7 @@ theorem typechecked_is_well_typed_after_lifting_binary_app
     constructor
     · exact hᵢ₁ hᵢ₁'
     · exact hᵢ₂ hᵢ₂'
-    · constructor <;> simp [type_of_after_lifted_is_lifted]
+    · constructor! <;> simp [type_of_after_lifted_is_lifted]
       · simp [heq₁, CedarType.liftBoolTypes]
       · simp [heq₂, CedarType.liftBoolTypes]
   case _ heq₁ heq₂ =>
@@ -524,7 +532,7 @@ theorem typechecked_is_well_typed_after_lifting_binary_app
       constructor
       · exact hᵢ₁ hᵢ₁'
       · exact hᵢ₂ hᵢ₂'
-      · constructor <;> simp [type_of_after_lifted_is_lifted]
+      · constructor! <;> simp [type_of_after_lifted_is_lifted]
         · simp [heq₁, CedarType.liftBoolTypes]
         · simp [heq₂, CedarType.liftBoolTypes]
   case _ heq₁ heq₂ =>
@@ -1157,9 +1165,10 @@ theorem typechecked_is_well_typed_after_lifting_call
   generalize hᵢ : List.mapM (fun x => justType (typeOf x c₁ env)) xs = res₁
   cases res₁ <;> simp [hᵢ] at h₃
   simp [List.mapM_ok_iff_forall₂] at hᵢ
-  simp [typeOfCall] at h₃
+  simp [typeOfCall, typeOfIsInRange] at h₃
   split at h₃ <;>
-  simp [err, ok, do_ok_eq_ok] at h₃
+  (try simp [err, ok, do_ok_eq_ok] at h₃) <;>
+  (try (split at h₃ <;> simp at h₃))
   · rcases h₃ with ⟨_, h₃₁, h₃₂⟩
     subst h₃₂
     simp only [TypedExpr.liftBoolTypes]
@@ -1368,149 +1377,64 @@ theorem typechecked_is_well_typed_after_lifting_call
       simp only [List.map_cons, List.map_nil]
       constructor
       simp [type_of_after_lifted_is_lifted, h₂, CedarType.liftBoolTypes]
-  case _ tys _ _ heq =>
-    rcases h₃ with ⟨h₃, _⟩
-    subst h₃
-    simp only [TypedExpr.liftBoolTypes]
-    apply TypedExpr.WellTyped.call
-    · exact typechecked_is_well_typed_after_lifting_call_arg hᵢ hᵢ₁
-    · simp [CedarType.liftBoolTypes, List.map₁_eq_map, BoolType.lift]
-      unfold List.map at heq
-      split at heq <;> simp at heq
-      rcases heq with ⟨h₂, _, h₃, h₄⟩
-      subst h₃
-      simp only [List.map_cons, List.map_nil]
-      constructor <;> simp [type_of_after_lifted_is_lifted]
-      · simp [h₂, CedarType.liftBoolTypes]
-      · simp [h₄, CedarType.liftBoolTypes]
-  case _ tys _ _ heq =>
-    rcases h₃ with ⟨h₃, _⟩
-    subst h₃
-    simp only [TypedExpr.liftBoolTypes]
-    apply TypedExpr.WellTyped.call
-    · exact typechecked_is_well_typed_after_lifting_call_arg hᵢ hᵢ₁
-    · simp only [List.map₁_eq_map, CedarType.liftBoolTypes]
-      unfold List.map at heq
-      split at heq <;> simp at heq
-      rcases heq with ⟨h₂, _, h₃, h₄⟩
-      subst h₃
-      simp only [List.map_cons, List.map_nil]
-      constructor <;> simp [type_of_after_lifted_is_lifted]
-      · simp only [h₂, CedarType.liftBoolTypes]
-      · simp only [h₄, CedarType.liftBoolTypes]
-  case _ tys _ _ heq =>
-    rcases h₃ with ⟨h₃, _⟩
-    subst h₃
-    simp only [TypedExpr.liftBoolTypes]
-    apply TypedExpr.WellTyped.call
-    · exact typechecked_is_well_typed_after_lifting_call_arg hᵢ hᵢ₁
-    · simp only [List.map₁_eq_map, CedarType.liftBoolTypes]
-      unfold List.map at heq
-      split at heq <;> simp at heq
-      rcases heq with ⟨h₂, _, h₃, h₄⟩
-      subst h₃
-      simp only [List.map_cons, List.map_nil]
-      constructor <;> simp [type_of_after_lifted_is_lifted]
-      · simp only [h₂, CedarType.liftBoolTypes]
-      · simp only [h₄, CedarType.liftBoolTypes]
-  case _ tys _ _ heq =>
-    rcases h₃ with ⟨h₃, _⟩
-    subst h₃
-    simp only [TypedExpr.liftBoolTypes]
-    apply TypedExpr.WellTyped.call
-    · exact typechecked_is_well_typed_after_lifting_call_arg hᵢ hᵢ₁
-    · simp only [List.map₁_eq_map, CedarType.liftBoolTypes]
-      unfold List.map at heq
-      split at heq <;> simp at heq
-      rcases heq with ⟨h₂, h₃⟩
-      subst h₃
-      simp only [List.map_cons, List.map_nil]
-      constructor
-      simp [type_of_after_lifted_is_lifted, h₂, CedarType.liftBoolTypes]
-  case _ tys _ _ heq =>
-    rcases h₃ with ⟨h₃, _⟩
-    subst h₃
-    simp only [TypedExpr.liftBoolTypes]
-    apply TypedExpr.WellTyped.call
-    · exact typechecked_is_well_typed_after_lifting_call_arg hᵢ hᵢ₁
-    · simp only [List.map₁_eq_map, CedarType.liftBoolTypes]
-      unfold List.map at heq
-      split at heq <;> simp at heq
-      rcases heq with ⟨h₂, h₃⟩
-      subst h₃
-      simp only [List.map_cons, List.map_nil]
-      constructor
-      simp [type_of_after_lifted_is_lifted, h₂, CedarType.liftBoolTypes]
-  case _ tys _ _ heq =>
-    rcases h₃ with ⟨h₃, _⟩
-    subst h₃
-    simp only [TypedExpr.liftBoolTypes]
-    apply TypedExpr.WellTyped.call
-    · exact typechecked_is_well_typed_after_lifting_call_arg hᵢ hᵢ₁
-    · simp only [List.map₁_eq_map, CedarType.liftBoolTypes]
-      unfold List.map at heq
-      split at heq <;> simp at heq
-      rcases heq with ⟨h₂, h₃⟩
-      subst h₃
-      simp only [List.map_cons, List.map_nil]
-      constructor
-      simp [type_of_after_lifted_is_lifted, h₂, CedarType.liftBoolTypes]
-  case _ tys _ _ heq =>
-    rcases h₃ with ⟨h₃, _⟩
-    subst h₃
-    simp only [TypedExpr.liftBoolTypes]
-    apply TypedExpr.WellTyped.call
-    · exact typechecked_is_well_typed_after_lifting_call_arg hᵢ hᵢ₁
-    · simp only [List.map₁_eq_map, CedarType.liftBoolTypes]
-      unfold List.map at heq
-      split at heq <;> simp at heq
-      rcases heq with ⟨h₂, h₃⟩
-      subst h₃
-      simp only [List.map_cons, List.map_nil]
-      constructor
-      simp [type_of_after_lifted_is_lifted, h₂, CedarType.liftBoolTypes]
-  case _ tys _ _ heq =>
-    rcases h₃ with ⟨h₃, _⟩
-    subst h₃
-    simp only [TypedExpr.liftBoolTypes]
-    apply TypedExpr.WellTyped.call
-    · exact typechecked_is_well_typed_after_lifting_call_arg hᵢ hᵢ₁
-    · simp only [List.map₁_eq_map, CedarType.liftBoolTypes]
-      unfold List.map at heq
-      split at heq <;> simp at heq
-      rcases heq with ⟨h₂, h₃⟩
-      subst h₃
-      simp only [List.map_cons, List.map_nil]
-      constructor
-      simp [type_of_after_lifted_is_lifted, h₂, CedarType.liftBoolTypes]
-  case _ tys _ _ heq =>
-    rcases h₃ with ⟨h₃, _⟩
-    subst h₃
-    simp only [TypedExpr.liftBoolTypes]
-    apply TypedExpr.WellTyped.call
-    · exact typechecked_is_well_typed_after_lifting_call_arg hᵢ hᵢ₁
-    · simp only [List.map₁_eq_map, CedarType.liftBoolTypes]
-      unfold List.map at heq
-      split at heq <;> simp at heq
-      rcases heq with ⟨h₂, h₃⟩
-      subst h₃
-      simp only [List.map_cons, List.map_nil]
-      constructor
-      simp [type_of_after_lifted_is_lifted, h₂, CedarType.liftBoolTypes]
-  case _ tys _ _ heq =>
-    rcases h₃ with ⟨h₃, _⟩
-    subst h₃
-    simp only [TypedExpr.liftBoolTypes]
-    apply TypedExpr.WellTyped.call
-    · exact typechecked_is_well_typed_after_lifting_call_arg hᵢ hᵢ₁
-    · simp only [List.map₁_eq_map, CedarType.liftBoolTypes]
-      unfold List.map at heq
-      split at heq <;> simp at heq
-      rcases heq with ⟨h₂, h₃⟩
-      subst h₃
-      simp only [List.map_cons, List.map_nil]
-      constructor
-      simp [type_of_after_lifted_is_lifted, h₂, CedarType.liftBoolTypes]
+  -- isInRange case (variadic) and remaining cases
+  all_goals first
+    | (rename_i heq
+       rcases h₃ with ⟨h₃, _⟩
+       subst h₃
+       simp only [TypedExpr.liftBoolTypes]
+       apply TypedExpr.WellTyped.call
+       · exact typechecked_is_well_typed_after_lifting_call_arg hᵢ hᵢ₁
+       · simp only [List.map₁_eq_map, CedarType.liftBoolTypes]
+         unfold List.map at heq
+         split at heq <;> simp at heq
+         first
+           | (rcases heq with ⟨h₂, _, h₃, h₄⟩
+              subst h₃
+              simp only [List.map_cons, List.map_nil]
+              constructor <;> simp [type_of_after_lifted_is_lifted]
+              · simp [h₂, CedarType.liftBoolTypes]
+              · simp [h₄, CedarType.liftBoolTypes])
+           | (rcases heq with ⟨h₂, h₃⟩
+              subst h₃
+              simp only [List.map_cons, List.map_nil]
+              constructor
+              simp [type_of_after_lifted_is_lifted, h₂, CedarType.liftBoolTypes]))
+    -- isInRange (variadic): typeOfIsInRange has an inner `if` guarding all-ipAddr
+    | (rename_i tys _ _ _ head tail heq
+       split at h₃
+       case isFalse => simp at h₃
+       case isTrue hcond =>
+         obtain ⟨hhead, htail⟩ := hcond
+         simp only [Except.ok.injEq, Prod.mk.injEq] at h₃
+         obtain ⟨hty, _⟩ := h₃
+         subst hty
+         simp only [TypedExpr.liftBoolTypes]
+         apply TypedExpr.WellTyped.call
+         · exact typechecked_is_well_typed_after_lifting_call_arg hᵢ hᵢ₁
+         · simp only [List.map₁_eq_map, CedarType.liftBoolTypes, BoolType.lift]
+           -- tys.map typeOf = ipAddr :: head :: tail, so tys has ≥ 2 elements
+           match tys, heq with
+           | [], heq => simp at heq
+           | [_], heq => simp at heq
+           | y₁ :: y₂ :: ytail, heq =>
+             simp only [List.map_cons, List.cons.injEq] at heq
+             obtain ⟨he1, he2, he3⟩ := heq
+             simp only [List.map_cons]
+             apply ExtFun.WellTyped.isInRange (x₁ := y₁.liftBoolTypes)
+               (xs := y₂.liftBoolTypes :: ytail.map (·.liftBoolTypes))
+             · rw [type_of_after_lifted_is_lifted, he1]; simp [CedarType.liftBoolTypes]
+             · simp
+             · intro x hx
+               simp only [List.mem_cons, List.mem_map] at hx
+               rcases hx with h | ⟨w, hw, hwx⟩
+               · subst h; rw [type_of_after_lifted_is_lifted, he2, hhead]
+                 simp [CedarType.liftBoolTypes]
+               · subst hwx
+                 rw [type_of_after_lifted_is_lifted]
+                 have hmem : w.typeOf ∈ tail := by
+                   rw [← he3]; exact List.mem_map_of_mem hw
+                 rw [htail _ hmem]; simp [CedarType.liftBoolTypes])
 
 theorem foldM_lub_some {x y: CedarType} {xs : List CedarType} :
   List.foldlM lub? x xs = some y →
@@ -1599,32 +1523,11 @@ theorem record_lifting_make {tys : List (Attr × TypedExpr)} :
     (List.map (fun x => (x.fst, Qualified.required x.snd.typeOf))
       (List.map (fun x => (x.fst, x.snd.liftBoolTypes)) tys))
 := by
-  simp only [lift_bool_types_record_eq_map_on_values]
-  rw [Data.Map.mapOnValues_eq_make_map QualifiedType.liftBoolTypes]
-  simp only [List.map_map]
-  · simp only [Data.Map.make, Data.Map.mk.injEq]
-    have : (λ (x : Attr × TypedExpr) => (x.fst, Qualified.required x.snd.typeOf)) =
-           (Prod.map id (λ (tx : TypedExpr) => Qualified.required tx.typeOf)) := by
-      unfold Prod.map
-      simp only [id_eq]
-    simp only [this, List.canonicalize_of_map_fst, Data.Map.toList_mk_id, List.map_map]
-    have : ((λ (kv : Attr × QualifiedType) => (kv.fst, kv.snd.liftBoolTypes)) ∘ Prod.map id (λ (tx : TypedExpr) => Qualified.required tx.typeOf)) =
-           (Prod.map id (λ (tx : TypedExpr) => QualifiedType.liftBoolTypes (Qualified.required tx.typeOf))) := by
-      unfold Prod.map
-      simp only [id_eq]
-      apply funext
-      intros
-      simp only [Function.comp_apply]
-    simp only [this, List.canonicalize_of_map_fst]
-    have : (Prod.map id (λ (tx : TypedExpr) => Qualified.required tx.typeOf)) ∘ (λ (x : Attr × TypedExpr) => (x.fst, x.snd.liftBoolTypes)) =
-           (Prod.map id (λ (tx : TypedExpr) => QualifiedType.liftBoolTypes (Qualified.required tx.typeOf))) := by
-      unfold Prod.map
-      simp only [id_eq]
-      apply funext
-      intro (_, tx)
-      simp only [Function.comp_apply, type_of_after_lifted_is_lifted, QualifiedType.liftBoolTypes]
-    simp only [List.canonicalize_idempotent, this, List.canonicalize_of_map_fst]
-  · simp only [Data.Map.make_wf]
+  simp only [lift_bool_types_record_eq_map_on_values, Data.Map.mapOnValues_make, List.map_map]
+  congr 1
+  apply List.map_congr_left
+  intro (_, tx) _
+  simp [Prod.map, type_of_after_lifted_is_lifted, QualifiedType.liftBoolTypes]
 
 theorem typechecked_is_well_typed_after_lifting_record
 {c₁ c₂ : Capabilities}

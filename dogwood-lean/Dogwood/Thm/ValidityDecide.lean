@@ -1,5 +1,6 @@
 import Dogwood.Eval.Validity
 import Dogwood.Thm.SafetyDecide
+import Dogwood.Thm.SafetyFast
 import Dogwood.Thm.TypingDecide
 import Dogwood.Thm.ScopesDecide
 
@@ -95,19 +96,27 @@ theorem typedInB_iff (C : TypingCtx) (D : Provider.Declarations) (c : Provider.C
     simp only [Bool.and_eq_true, argsTypedInB_iff, List.all_eq_true, List.any_eq_true,
       beq_iff_eq, Option.some.injEq, exists_eq_left']
 
+/-- `leafFindings` with the reference safety check, which the kernel can evaluate (`decide`):
+`fastIsSafeB`'s maps do not reduce in the kernel. -/
+theorem leafFindings_eq_isSafeB (P : PolicySet) (p : Policy) (F : List Guard) (φ : Formula) :
+    P.leafFindings p F φ = (P.envsOf p).flatMap (fun env => φ.check (P.typingCtx env F) []) ++
+      (if isSafeB φ then [] else [.safety]) ++
+      (if φ.monitorsTimeB then [] else [.timeDependence]) := by
+  simp only [PolicySet.leafFindings, Fast.fastIsSafeB_eq_isSafeB]
+
 theorem leafFindings_eq_nil_iff (P : PolicySet) (p : Policy) (F : List Guard) (φ : Formula) :
     P.leafFindings p F φ = [] ↔ P.LeafValid p F φ := by
   simp only [PolicySet.leafFindings, List.append_eq_nil_iff, List.flatMap_eq_nil_iff,
     Formula.check_eq_nil_iff]
   constructor
   · rintro ⟨⟨h₁, h₂⟩, h₃⟩
-    refine ⟨h₁, (isSafeB_iff φ).mp ?_, (monitorsTimeB_iff φ).mp ?_⟩
+    refine ⟨h₁, (Fast.fastIsSafeB_iff φ).mp ?_, (monitorsTimeB_iff φ).mp ?_⟩
     · split at h₂ <;> simp_all
     · split at h₃ <;> simp_all
   · rintro ⟨h₁, h₂, h₃⟩
     refine ⟨⟨h₁, ?_⟩, ?_⟩
-    · rw [if_pos ((isSafeB_iff φ).mpr h₂)]
-    · rw [if_pos ((monitorsTimeB_iff φ).mpr h₃)]
+    · rw [ite_eq_left ((Fast.fastIsSafeB_iff φ).mpr h₂)]
+    · rw [ite_eq_left ((monitorsTimeB_iff φ).mpr h₃)]
 
 theorem ruleFindings_eq_nil_iff (P : PolicySet) (p : Policy) :
     P.ruleFindings p = [] ↔
@@ -130,7 +139,7 @@ theorem ruleFindings_eq_nil_iff (P : PolicySet) (p : Policy) :
     | inl φ => exact (leafFindings_eq_nil_iff P p F φ).mpr (h₁ φ F hm)
     | inr c =>
       simp only
-      rw [if_pos]
+      rw [ite_eq_left]
       simp only [Bool.and_eq_true, List.all_eq_true]
       exact ⟨(declaredB_iff _ _).mpr (h₂ c F hm).1,
         fun env henv => (typedInB_iff _ _ _).mpr ((h₂ c F hm).2 env henv)⟩
@@ -172,7 +181,7 @@ theorem validationFindings_eq_nil_iff (P : PolicySet) :
         · cases h₄i
       simpa [List.isEmpty_iff, hp] using this
     have hC : Cedar.Validation.validate P.lowered P.augmentedSchema = .ok () := by
-      rw [if_pos hT] at h₄
+      rw [ite_eq_left hT] at h₄
       split at h₄
       · assumption
       · cases h₄
@@ -189,28 +198,28 @@ theorem validationFindings_eq_nil_iff (P : PolicySet) :
   · intro hv
     refine ⟨⟨⟨⟨⟨⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩,
       fun p hp => ⟨hv.temporal p hp, hv.providers p hp⟩⟩, ?_⟩
-    · rw [if_pos hv.leafTypes]
-    · rw [if_pos ⟨hv.namesNodup, by
+    · rw [ite_eq_left hv.leafTypes]
+    · rw [ite_eq_left ⟨hv.namesNodup, by
         simp only [PolicySet.namesFreshB, List.all_eq_true, Option.isNone_iff_eq_none]
         exact fun act hact a ha => hv.namesFresh act hact a ha⟩]
-    · rw [if_pos]
+    · rw [ite_eq_left]
       by_cases hL : P.leafList = []
       · simp [hL]
       · simpa [List.all_eq_true, Expr.readsContextB_iff, List.isEmpty_iff, hL] using
           hv.readsContext hL
     · rw [hv.wellFormed]
-    · rw [if_pos hv.standardAncestors]
-    · rw [if_pos]
+    · rw [ite_eq_left hv.standardAncestors]
+    · rw [ite_eq_left]
       by_cases hp : P.policies = []
       · simp [hp]
       · obtain ⟨h₁, h₂⟩ := hv.complete hp
         simp [h₁, h₂]
-    · rw [if_pos hv.leafTypes, hv.cedar]
+    · rw [ite_eq_left hv.leafTypes, hv.cedar]
     · cases hm : P.maxHorizon with
       | none => rfl
       | some H =>
         simp only
-        rw [if_pos (by simpa [List.all_eq_true] using hv.horizon H hm)]
+        rw [ite_eq_left (by simpa [List.all_eq_true] using hv.horizon H hm)]
 
 instance (P : PolicySet) : Decidable P.Valid :=
   decidable_of_iff _ (validationFindings_eq_nil_iff P)

@@ -461,7 +461,8 @@ theorem isAuthorized_lower (θ : Leaves) (req : Request) (es : Entities) (ctx : 
         rfl
   obtain ⟨hsat, herr⟩ := key ps k hr hl
   simp only [Cedar.Spec.isAuthorized, isAuthorized, Cedar.Spec.satisfiedPolicies,
-    satisfiedPolicies, Cedar.Spec.errorPolicies, errorPolicies, hsat, herr] <;> rfl
+    satisfiedPolicies, Cedar.Spec.errorPolicies, errorPolicies, hsat, herr]
+  rfl
 
 /-- **A lowered rule evaluates as the rule, on the request itself**, when the request's context
 holds the rule's leaves' values: for a rule without leaves, always. -/
@@ -501,6 +502,7 @@ theorem isAuthorized_lower_self (θ : Leaves) (req : Request) (es : Entities) :
         rfl
   obtain ⟨hsat, herr⟩ := key ps k hl
   simp only [Cedar.Spec.isAuthorized, isAuthorized, Cedar.Spec.satisfiedPolicies,
-    satisfiedPolicies, Cedar.Spec.errorPolicies, errorPolicies, hsat, herr] <;> rfl
+    satisfiedPolicies, Cedar.Spec.errorPolicies, errorPolicies, hsat, herr]
+  rfl
 
 end Dogwood.Thm

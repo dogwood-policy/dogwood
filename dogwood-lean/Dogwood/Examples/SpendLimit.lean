@@ -291,7 +291,8 @@ def cap : PolicySet := spendLimit hour 100
 
 theorem cap_valid : cap.Valid :=
   onePolicy_valid (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel)
+    (by rw [Dogwood.Thm.leafFindings_eq_isSafeB]; decide +kernel)
 
 theorem negTrace_get {k : Nat} (hk : k < 3) : ∃ ts, negTrace[k]? = some ⟨ts, req k⟩ ∧ 1 ≤ ts ∧
     ts ≤ 3 ∧ ts = k + 1 := by
@@ -472,7 +473,8 @@ def filteredSpendLimit (w : Window) (b : Int64) : PolicySet :=
 
 theorem filteredSpendLimit_valid : (filteredSpendLimit hour 100).Valid :=
   onePolicy_valid (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel)
+    (by rw [Dogwood.Thm.leafFindings_eq_isSafeB]; decide +kernel)
 
 theorem filteredBudget_injected {w : Window} {b : Int64} :
     (filteredBudget w b).injectPins schema =

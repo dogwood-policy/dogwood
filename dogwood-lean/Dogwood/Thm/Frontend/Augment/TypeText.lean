@@ -60,7 +60,7 @@ theorem takeWhile_append_of_all {p : Char → Bool} :
   | [], [], _, _ => rfl
   | [], d :: rest, _, hr => by simp [hr d rfl]
   | c :: w, rest, hw, hr => by
-    simp only [List.cons_append, List.takeWhile_cons, hw c (List.mem_cons_self ..), if_true]
+    simp only [List.cons_append, List.takeWhile_cons, hw c (List.mem_cons_self ..), ite_true]
     rw [takeWhile_append_of_all rest (fun d hd => hw d (List.mem_cons_of_mem _ hd)) hr]
 
 theorem dropWhile_append_of_all {p : Char → Bool} :
@@ -69,7 +69,7 @@ theorem dropWhile_append_of_all {p : Char → Bool} :
   | [], [], _, _ => rfl
   | [], d :: rest, _, hr => by simp [hr d rfl]
   | c :: w, rest, hw, hr => by
-    simp only [List.cons_append, List.dropWhile_cons, hw c (List.mem_cons_self ..), if_true]
+    simp only [List.cons_append, List.dropWhile_cons, hw c (List.mem_cons_self ..), ite_true]
     exact dropWhile_append_of_all rest (fun d hd => hw d (List.mem_cons_of_mem _ hd)) hr
 
 /-! ## The lexer, on the pieces of a printed type -/
@@ -99,7 +99,7 @@ theorem lex_ident {w : String} (hw : isAnyIdent w = true) (rest : List Char)
     rw [List.cons_append, lex]
     have hc' : (c == '/') = false := by
       have := identHead_ne hc '/' (by decide); simpa using this
-    simp only [identHead_not_ws hc, hc', Bool.false_and, Bool.false_eq_true, if_false, hc, if_true]
+    simp only [identHead_not_ws hc, hc', Bool.false_and, Bool.false_eq_true, ite_false, hc, ite_true]
     rw [takeWhile_append_of_all rest hcs' hr, dropWhile_append_of_all rest hcs' hr]
     have : String.ofList (c :: cs) = w := by rw [← hcs, String.ofList_toList]
     rw [this]
@@ -113,7 +113,7 @@ theorem lex_punct {c : Char} {rest : List Char} {p : String}
   rw [lex]
   have hs : (c == '/') = false := by simpa using hslash
   have hq' : (c == '"') = false := by simpa using hq
-  simp only [hws, hs, hid, hdig, hq', Bool.false_and, Bool.false_eq_true, if_false]
+  simp only [hws, hs, hid, hdig, hq', Bool.false_and, Bool.false_eq_true, ite_false]
   split
   · rename_i p' hp'
     rw [hfind] at hp'; simp only [Option.some.injEq] at hp'; subst hp'
@@ -281,7 +281,7 @@ theorem parsePath_path : ∀ (segs : List String), segs ≠ [] → (∀ x ∈ se
     simp only [pathToks, List.cons_append]
     have ih := parsePath_path (y :: more) (by simp) (fun z hz => hid z (List.mem_cons_of_mem _ hz)) hts
     rw [parsePath, ih]
-    simp [hid x (List.mem_cons_self ..), intercalate_cons, bind, Except.bind, pure, Except.pure]
+    simp [hid x (List.mem_cons_self ..), bind, Except.bind, pure, Except.pure]
 
 theorem parseType_path (segs : List String) (hne : segs ≠ []) (hid : ∀ x ∈ segs, isIdent x = true)
     {ts : List Tok} (hts : Follow ts) (f : Nat) :
@@ -452,13 +452,13 @@ theorem lex_attr {n : String} (hn : isIdent n = true) (req : Bool) {T : String} 
   simp only [String.toList_append, hcolon, List.append_assoc]
   cases req with
   | true =>
-    simp only [if_true, String.toList_empty, List.nil_append, List.cons_append]
+    simp only [ite_true, String.toList_empty, List.nil_append, List.cons_append]
     rw [lex_ident (isAnyIdent_of_isIdent hn) _ (by intro d hd; simp at hd; subst hd; decide),
       lex_colon _ (by simp), lex_space, hT, prepend_prepend, prepend_prepend]
     rfl
   | false =>
     have hq : "?".toList = ['?'] := by simp
-    simp only [Bool.false_eq_true, if_false, hq, List.cons_append, List.nil_append]
+    simp only [Bool.false_eq_true, ite_false, hq, List.cons_append, List.nil_append]
     rw [lex_ident (isAnyIdent_of_isIdent hn) _ (by intro d hd; simp at hd; subst hd; decide),
       lex_qmark, lex_colon _ (by simp), lex_space, hT, prepend_prepend, prepend_prepend, prepend_prepend]
     rfl
@@ -526,7 +526,7 @@ theorem printed_parses (names : List (String × String)) :
       · subst hfe
         refine ⟨[.punct "{", .punct "}"], ?_, by simp [psizeFields], ?_⟩
         · have : ("{ " ++ ", ".intercalate (ParamType.toCedarTypeWithFields names required []) ++ " }").toList =
-              ['{', ' ', ' ', '}'] := by simp [ParamType.toCedarTypeWithFields, intercalate_nil]
+              ['{', ' ', ' ', '}'] := by simp [ParamType.toCedarTypeWithFields]
           rw [this]
           simp only [List.cons_append, List.nil_append]
           rw [lex_lbrace, lex_space, lex_space, lex_rbrace, prepend_prepend]
@@ -752,7 +752,7 @@ theorem synthesizedAttrs_eq (names : List (String × String)) (ps : ProviderFiel
       rw [hhead] at this ⊢
       simp only [List.cons_append] at this ⊢
       simp [parseType, this, bind, Except.bind, pure, Except.pure]
-    simp only [List.nil_append, hpr, Bool.not_true, Bool.false_eq_true, if_false, pure, Except.pure]
+    simp only [List.nil_append, hpr, Bool.not_true, Bool.false_eq_true, ite_false, pure, Except.pure]
     rw [hparse _ (by simp; omega)]
     rfl
 
@@ -788,15 +788,15 @@ theorem insertKey_sorted {α : Type} (k : String) (v : α) :
     obtain ⟨hlt, hrest⟩ := h
     unfold insertKey
     by_cases h1 : k < k'
-    · rw [if_pos h1]
+    · rw [ite_eq_left h1]
       simp only [Sorted, List.pairwise_cons, List.mem_cons, forall_eq_or_imp]
-      exact ⟨⟨h1, fun b hb => String.lt_trans h1 (hlt b hb)⟩, hlt, hrest⟩
-    · rw [if_neg h1]
+      exact ⟨⟨h1, fun b hb => Std.lt_trans h1 (hlt b hb)⟩, hlt, hrest⟩
+    · rw [ite_eq_right h1]
       by_cases h2 : k = k'
-      · subst h2; simp only [beq_self_eq_true, if_true, Sorted, List.pairwise_cons]; exact ⟨hlt, hrest⟩
+      · subst h2; simp only [beq_self_eq_true, ite_true, Sorted, List.pairwise_cons]; exact ⟨hlt, hrest⟩
       · have hb : (k == k') = false := by simpa using h2
-        have hk'k : k' < k := Std.lt_of_le_of_ne (String.not_lt.mp h1) (Ne.symm h2)
-        simp only [hb, Bool.false_eq_true, if_false, Sorted, List.pairwise_cons]
+        have hk'k : k' < k := Std.lt_of_le_of_ne (Std.not_lt.mp h1) (Ne.symm h2)
+        simp only [hb, Bool.false_eq_true, ite_false, Sorted, List.pairwise_cons]
         refine ⟨fun b hb' => ?_, insertKey_sorted k v hrest⟩
         rcases mem_insertKey k v hb' with rfl | hmem
         · exact hk'k
@@ -817,7 +817,7 @@ theorem sorted_nodup_keys {α : Type} : ∀ {l : List (String × α)}, Sorted l 
     rintro ⟨b, hb, hbk⟩
     have := h.1 b hb
     rw [hbk] at this
-    exact String.lt_irrefl k this
+    exact Std.lt_irrefl (a := k) this
 
 theorem lookup_reverse_of_nodup {α : Type} {l : List (String × α)} (h : (l.map Prod.fst).Nodup)
     (key : String) : l.reverse.lookup key = l.lookup key := by
@@ -919,7 +919,7 @@ theorem augment_provider_types {F F' : Fragment} {decls : Option Declarations} {
       commonTypeAt F' k S = some c ∧ c.ty = .record allAttrs false ∧
       ∀ f ∈ PF, allAttrs.lookup f.fieldName = some ⟨pinBuiltinNames ds (schemaOf names (ps f)), true, []⟩ := by
   obtain ⟨attrs', hc', hP⟩ := augmentSchema_context h hk hc
-  rw [if_pos hmem] at hP
+  rw [ite_eq_left hmem] at hP
   obtain ⟨_, S, newAttrs, _, hnew, ⟨_, hpa⟩, c, allAttrs, ds, hcS, hcty, hall⟩ := hP
   rw [synthesizedAttrs_eq names ps PF hprint] at hnew
   simp only [Except.ok.injEq] at hnew

@@ -94,4 +94,41 @@ def hexWord (x : UInt32) : String :=
 /-- The lowercase hexadecimal SHA-256 of the UTF-8 bytes of `s` (crate `sha256_hex`). -/
 def hex (s : String) : String := String.join ((digest s.toUTF8).toList.map hexWord)
 
+/-! ## A linear-time implementation
+
+`word` reads each byte through `b.data`, which the compiled code materializes as a fresh
+`Array UInt8` (a copy of the whole message) at every read. So `digest` takes time quadratic in
+the message's length. The definitions below read the bytes in place and are otherwise the
+definitions above, which stay the reference: `Dogwood.Thm.Frontend.Sha256` proves each equal to
+its counterpart (`hexFast_eq_hex`). The frontend computes its hashes with `hexFast`. -/
+
+/-- The byte at `j`, or `0` past the end: `b.data.getD j 0` without materializing `b.data`. -/
+def byteAt (b : ByteArray) (j : Nat) : UInt8 :=
+  if h : j < b.size then b[j] else 0
+
+/-- `word`, reading the bytes in place. -/
+def wordFast (b : ByteArray) (i : Nat) : UInt32 :=
+  let byte := fun k => (byteAt b (i + k)).toUInt32
+  (byte 0 <<< 24) ||| (byte 1 <<< 16) ||| (byte 2 <<< 8) ||| byte 3
+
+/-- `schedule`, with `wordFast`. -/
+def scheduleFast (b : ByteArray) (off : Nat) : Array UInt32 :=
+  let first := (List.range 16).foldl (fun w t => w.push (wordFast b (off + 4 * t))) #[]
+  (List.range 48).foldl (init := first) fun w t =>
+    let i := t + 16
+    let x := w.getD (i - 15) 0
+    let y := w.getD (i - 2) 0
+    let s0 := rotr x 7 ^^^ rotr x 18 ^^^ (x >>> 3)
+    let s1 := rotr y 17 ^^^ rotr y 19 ^^^ (y >>> 10)
+    w.push (w.getD (i - 16) 0 + s0 + w.getD (i - 7) 0 + s1)
+
+/-- `digest`, with `scheduleFast`. -/
+def digestFast (msg : ByteArray) : Array UInt32 :=
+  let p := pad msg
+  (List.range (p.size / 64)).foldl (fun hv i => compress hv (scheduleFast p (64 * i))) initialHash
+
+/-- `hex`, with `digestFast`: the lowercase hexadecimal SHA-256 of the UTF-8 bytes of `s`, in time
+linear in their number. -/
+def hexFast (s : String) : String := String.join ((digestFast s.toUTF8).toList.map hexWord)
+
 end Dogwood.Frontend.Sha256

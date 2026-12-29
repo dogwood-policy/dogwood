@@ -879,7 +879,7 @@ impl LoweredPolicySet {
     /// lowered against one policy schema return the same text, whatever their policies.
     ///
     /// `None` for a set built from a Lean frontend run's output
-    /// ([`frontend::lowered_from_lean`](crate::frontend::lowered_from_lean)), which does not
+    /// (`frontend::lowered_from_lean`), which does not
     /// carry the schema it was lowered against.
     pub fn policy_schema(&self) -> Option<&PolicySchema> {
         self.policy_schema.as_deref()
@@ -995,32 +995,82 @@ impl LoweredPolicySet {
         &self,
         action: &crate::ActionRef,
     ) -> Result<Vec<crate::api::TemporalLeafDescriptor>, crate::api::SliceError> {
-        use crate::api::{SliceError, TemporalLeafDescriptor};
         let groups = self.action_groups(action);
         let mut out = Vec::new();
         for leaf in self.nonrelativized_temporal_fields() {
             let Some(scope) = leaf.action.narrowed_to(action, &groups) else {
                 continue;
             };
-            let authored = crate::event_schema::pin::strip_pins(
-                &leaf.condition.condition,
-                &self.lowered.event_schema,
-            )
-            .ok_or_else(|| SliceError::Pins {
-                leaf: leaf.id.clone(),
-            })?;
-            let condition = crate::extension::temporal::text::condition_text(&authored)
-                .map_err(|e| SliceError::NoText {
-                    leaf: leaf.id.clone(),
-                    reason: e.message().to_owned(),
-                })?;
-            out.push(TemporalLeafDescriptor {
-                id: leaf.id.clone(),
-                action: scope,
-                condition,
-            });
+            out.push(self.describe_leaf(leaf, scope)?);
         }
         Ok(out)
+    }
+
+    /// **Every temporal leaf of the set**, each described for an evaluator of
+    /// temporal fields that lowers nothing itself
+    /// ([`TemporalLeafDescriptor`](crate::TemporalLeafDescriptor)): its id, its
+    /// rule's action scope as the rule declares it, and its condition as
+    /// authored, in canonical text.
+    ///
+    /// The descriptors are a function of the set alone: no action enters, so
+    /// a caller that sends the whole set on every request sends the same
+    /// descriptors whatever the request's action. They are the leaves of
+    /// [`nonrelativized_temporal_fields`](LoweredPolicySet::nonrelativized_temporal_fields),
+    /// each exactly once and in that order (rule order, then leaf order within
+    /// a rule); no sort is applied.
+    ///
+    /// Unlike [`temporal_slice`](LoweredPolicySet::temporal_slice), a scope is
+    /// not narrowed: a rule over an action list (`action in [...]`, or `action
+    /// in` a group) is described under its [`ActionScope::List`](crate::ActionScope::List),
+    /// and the evaluator selects the leaves of an action itself, by
+    /// [`ActionScope::narrowed_to`](crate::ActionScope::narrowed_to). Each
+    /// condition is the one `temporal_slice` gives for the same leaf: the
+    /// pinned condition with the pins lowering injected taken off again, which
+    /// parses back to the authored condition
+    /// ([`temporal_ast::parse_condition`](crate::temporal_ast::parse_condition)).
+    ///
+    /// Fails, as `temporal_slice` does, only on a leaf lowering never
+    /// produces ([`SliceError::Pins`](crate::SliceError::Pins),
+    /// [`SliceError::NoText`](crate::SliceError::NoText)).
+    pub fn temporal_leaf_descriptors(
+        &self,
+    ) -> Result<Vec<crate::api::TemporalLeafDescriptor>, crate::api::SliceError> {
+        self.nonrelativized_temporal_fields()
+            .map(|leaf| self.describe_leaf(leaf, leaf.action.clone()))
+            .collect()
+    }
+
+    /// One leaf of [`nonrelativized_temporal_fields`](LoweredPolicySet::nonrelativized_temporal_fields)
+    /// described under `scope`: its pins taken off and its authored condition
+    /// printed. The one producer of descriptor text, shared by
+    /// [`temporal_slice`](LoweredPolicySet::temporal_slice) and
+    /// [`temporal_leaf_descriptors`](LoweredPolicySet::temporal_leaf_descriptors)
+    /// so that the two cannot disagree on a leaf's condition.
+    fn describe_leaf(
+        &self,
+        leaf: &TemporalField,
+        scope: crate::ActionScope,
+    ) -> Result<crate::api::TemporalLeafDescriptor, crate::api::SliceError> {
+        use crate::api::{SliceError, TemporalLeafDescriptor};
+        let authored = crate::event_schema::pin::strip_pins(
+            &leaf.condition.condition,
+            &self.lowered.event_schema,
+        )
+        .ok_or_else(|| SliceError::Pins {
+            leaf: leaf.id.clone(),
+        })?;
+        let condition =
+            crate::extension::temporal::text::condition_text(&authored).map_err(|e| {
+                SliceError::NoText {
+                    leaf: leaf.id.clone(),
+                    reason: e.message().to_owned(),
+                }
+            })?;
+        Ok(TemporalLeafDescriptor {
+            id: leaf.id.clone(),
+            action: scope,
+            condition,
+        })
     }
 
     /// The partition keys derived from the event schema's universal symmetric

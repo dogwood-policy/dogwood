@@ -30,14 +30,14 @@ with `context has output` (or an `if context has output then …
 else …` like above) so the clause is well-typed for both
 pre-response and post-response evaluation.
 
-## Decimals only support `==` and `!=`
+## In a Cedar expression, `==` and `!=` are the only operators on decimals
 
 The `SellShares` action declares `proceeds` as a `decimal`.
-Decimals in Dogwood are equality-comparable but not
-order-comparable: `==` and `!=` are valid, while `<`, `<=`, `>`,
-`>=` fail type-checking. Use integer fields like
-`context.input.shares` (see 0002) when you need ordered
-comparisons; reach for `proceeds` only for equality checks or
-for sum aggregations in temporal bodies. Section 3 returns to
-`context.output` with examples that read non-decimal output
-fields and that compose output reads with temporal history.
+In a Cedar expression, `==` and `!=` are valid on decimals,
+while `<`, `<=`, `>`, `>=` fail type-checking. To order two
+decimals there, use the decimal methods, such as `.lessThan(…)`.
+Inside `temporal { … }`, `<`, `<=`, `>` and `>=` order two
+decimals (see the Comparisons section of guide chapter 4).
+Section 3 returns to `context.output` with examples that read
+non-decimal output fields and that compose output reads with
+temporal history.

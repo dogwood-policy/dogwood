@@ -281,7 +281,7 @@ theorem loweredFrom_reads {P : PolicySet} {k : Nat}
     refine ctxAvoids_lowerFrom p.toExpr (k + j) hN fun i h₁ h₂ hm => ?_
     have := (List.mem_filter.mp hm).2
     have hmem : leafAttr i ∈ own := List.mem_map.mpr ⟨i, List.mem_range'_1.mpr ⟨h₁, h₂⟩, rfl⟩
-    simp [List.elem_eq_mem, hmem] at this
+    simp [hmem] at this
   refine ⟨ctxReads (p.toExpr.lowerFrom (k + j)).1, ?_, fun a ha => ?_⟩
   · rw [policy_lowerFrom]
     exact readsOnly_of_ctxAvoids _ havoid fun a ha => ha
@@ -417,7 +417,7 @@ theorem validate_covers_iff {P : PolicySet} {k : Nat} {H : List (Attr × Qualifi
 section
 
 open Cedar.Validation (EnvironmentValidationError)
-open Frontend (forM_map_eq bind_unit_ok_iff actionSchemaEntry_validateWellFormed_transfer)
+open Dogwood.Thm.Frontend (forM_map_eq bind_unit_ok_iff actionSchemaEntry_validateWellFormed_transfer)
 
 /-- The entries of `L`, each changed by `g`, as an action schema. -/
 abbrev actsWith (L : List (EntityUID × ActionSchemaEntry))
@@ -505,7 +505,7 @@ end
 section
 
 open Cedar.Validation (typeOf TypedExpr Capabilities substituteAction)
-open Frontend (bind_unit_ok_iff)
+open Dogwood.Thm.Frontend (bind_unit_ok_iff)
 
 /-- Each leaf is a leaf of a lowered rule with its action scope. -/
 theorem lowerFrom_scope_of_index : ∀ (ps : Policies) (k i : Nat),
@@ -703,7 +703,7 @@ end
 
 section
 
-open Frontend (bind_unit_ok_iff)
+open Dogwood.Thm.Frontend (bind_unit_ok_iff)
 
 theorem augmentWith_acts (A : Schema) (Hk : EntityUID → List (Attr × QualifiedType)) :
     (Schema.augmentWith A Hk).acts = actsWith A.acts.toList fun u e => augmentEntry (Hk u) e := rfl

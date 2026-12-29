@@ -930,6 +930,90 @@ fn the_shared_rule_is_the_slice() {
     }
 }
 
+/// **Every leaf of the set, described once under its rule's own scope**
+/// ([`LoweredPolicySet::temporal_leaf_descriptors`]), unpinned and pinned: in
+/// leaf order, each list scope left a list; each condition the text the slices
+/// send for that leaf, which parses and pins back to the set's leaf; and an
+/// evaluator that selects an action's leaves from these descriptors by
+/// [`ActionScope::narrowed_to`] gets that action's slice exactly. The same
+/// policies lowered again describe the same leaves in the same order.
+#[test]
+fn every_leaf_is_described_under_its_own_scope() {
+    for events in [GROUPS_EVENTS, GROUPS_EVENTS_PINNED] {
+        let set = groups_set(events);
+        let derived = &set.lowered().event_schema;
+        let all = set.temporal_leaf_descriptors().expect("the descriptors");
+        let fields: Vec<&crate::TemporalField> = set.nonrelativized_temporal_fields().collect();
+        // Rule order (see `GROUPS_POLICIES`): the groups and lists of rules 0
+        // to 3 and 6 stay lists, unnarrowed.
+        let list = |names: &[&str]| ActionScope::List(names.iter().map(|n| w(n)).collect());
+        let scopes: Vec<ActionScope> = vec![
+            list(&["Reads"]),
+            list(&["All"]),
+            list(&["Reads", "Solo"]),
+            list(&["Write", "Solo"]),
+            ActionScope::Unconstrained,
+            ActionScope::Concrete(w("Solo")),
+            list(&["Hub"]),
+        ];
+        assert_eq!(
+            all.iter().map(|d| d.action.clone()).collect::<Vec<_>>(),
+            scopes
+        );
+        assert_eq!(
+            all.iter().map(|d| d.id.clone()).collect::<Vec<_>>(),
+            fields.iter().map(|f| f.id.clone()).collect::<Vec<_>>(),
+            "each leaf once, in leaf order"
+        );
+        for (d, leaf) in all.iter().zip(&fields) {
+            let mut pinned = parse_leaf_condition(&d.condition).expect("the text parses");
+            inject_pins(&mut pinned, derived);
+            assert_eq!(
+                without_spans(&pinned),
+                without_spans(&leaf.condition.condition),
+                "{} with its pins",
+                d.id
+            );
+        }
+        // Under the pinned schema the pins are off the text, as in a slice.
+        if events == GROUPS_EVENTS_PINNED {
+            assert!(all.iter().all(|d| !d.condition.contains("callerPrincipal")));
+        }
+        let mut reached: Vec<String> = Vec::new();
+        for action in [
+            "All", "Reads", "Empty", "Read", "Peek", "Write", "Solo", "Hub", "Spoke", "Other",
+        ] {
+            let a = w(action);
+            let groups = set.action_groups(&a);
+            let slice = set.temporal_slice(&a).expect("a slice");
+            // The slice's leaves carry the same text here.
+            for s in &slice {
+                let d = all.iter().find(|d| d.id == s.id).expect("described");
+                assert_eq!(d.condition, s.condition, "{action}: {}", s.id);
+                if !reached.contains(&s.id) {
+                    reached.push(s.id.clone());
+                }
+            }
+            // Selecting from the descriptors alone gives the slice.
+            let selected: Vec<crate::TemporalLeafDescriptor> = all
+                .iter()
+                .filter_map(|d| {
+                    d.action
+                        .narrowed_to(&a, &groups)
+                        .map(|action| crate::TemporalLeafDescriptor {
+                            action,
+                            ..d.clone()
+                        })
+                })
+                .collect();
+            assert_eq!(selected, slice, "{action}: selected from the descriptors");
+        }
+        assert_eq!(reached.len(), all.len(), "every leaf reaches some slice");
+        assert_eq!(set.temporal_leaf_descriptors(), Ok(all.clone()));
+        assert_eq!(groups_set(events).temporal_leaf_descriptors(), Ok(all));
+    }
+}
+
 /// **The slices decide as the set**, over a trace of every appliable action,
 /// unpinned and pinned: at each decision, each leaf of its action's slice (sent
 /// as text, parsed, pinned) has the set's verdict, the narrowed leaves among
@@ -969,7 +1053,9 @@ fn the_slices_decide_as_the_set() {
 /// slice of every action a leaf can apply to, and of every action the schema
 /// declares, is the leaves whose scope can
 /// apply to it, in order, every time, each sent under its rule's scope or, for
-/// a rule over an action list, under the action, its text the leaf's.
+/// a rule over an action list, under the action, its text the leaf's and the
+/// text [`LoweredPolicySet::temporal_leaf_descriptors`] gives for it, which
+/// describes every leaf once, in order, under its rule's own scope.
 #[cfg(feature = "corpus")]
 #[test]
 fn every_corpus_leaf_reads_back_from_its_text() {
@@ -1073,6 +1159,26 @@ fn every_corpus_leaf_reads_back_from_its_text() {
                     actions.push(a);
                 }
             }
+            // The whole set's descriptors: each leaf once, in leaf order,
+            // under its rule's own scope; each slice below sends its text.
+            let described = match set.temporal_leaf_descriptors() {
+                Ok(d) => d,
+                Err(e) => {
+                    failures.push(format!("{name}: no descriptors: {e}"));
+                    Vec::new()
+                }
+            };
+            let fields: Vec<_> = set
+                .nonrelativized_temporal_fields()
+                .map(|f| (f.id.clone(), f.action.clone()))
+                .collect();
+            let got: Vec<_> = described
+                .iter()
+                .map(|d| (d.id.clone(), d.action.clone()))
+                .collect();
+            if got != fields {
+                failures.push(format!("{name}: the descriptors are {got:?}"));
+            }
             for action in &actions {
                 // Each leaf whose rule's scope can apply to `action`, with the
                 // scope it is sent under.
@@ -1108,6 +1214,17 @@ fn every_corpus_leaf_reads_back_from_its_text() {
                                 ));
                             }
                             narrowed += usize::from(matches!(f.action, ActionScope::List(_)));
+                            if described
+                                .iter()
+                                .find(|x| x.id == d.id)
+                                .map(|x| &x.condition)
+                                != Some(&d.condition)
+                            {
+                                failures.push(format!(
+                                    "{name}: the slice of {action:?} sends {} with another text",
+                                    d.id
+                                ));
+                            }
                             let back = parse_leaf_condition(&d.condition).map(|mut c| {
                                 inject_pins(&mut c, derived);
                                 without_spans(&c)

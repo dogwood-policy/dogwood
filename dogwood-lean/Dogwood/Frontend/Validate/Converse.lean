@@ -86,6 +86,24 @@ def leavesGrafted (l : Lowered) : Bool :=
     | some (_, entry) => providerRequiredIn entry.context g.id
     | none => true)
 
+/-- `leavesGrafted`, with the target actions looked up in a hash map of the schema's actions,
+built once (`action?` scans them). -/
+def leavesGraftedImpl (l : Lowered) : Bool :=
+  let m := actionsIndex l.schema
+  l.temporal.all (fun f => f.targetActions.all fun (ns, id) =>
+    match actionIn m ns id with
+    | some (_, entry) => requiredIn entry.context f.id
+    | none => true) &&
+  l.providers.all (fun g => g.targetActions.all fun (ns, id) =>
+    match actionIn m ns id with
+    | some (_, entry) => providerRequiredIn entry.context g.id
+    | none => true)
+
+@[csimp]
+theorem leavesGrafted_eq_impl : @leavesGrafted = @leavesGraftedImpl := by
+  funext l
+  simp only [leavesGrafted, leavesGraftedImpl, actionIn_eq]
+
 /-- The schema's actions are its uids of a type named `Action`: every action's type is named
 `Action`, and no entity type is. -/
 def actionsApart (S : Cedar.Validation.Schema) : Bool :=

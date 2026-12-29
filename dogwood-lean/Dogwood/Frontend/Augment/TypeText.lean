@@ -45,17 +45,6 @@ def strBody : List Char → Option (List Char × List Char)
   | '\\' :: [] => none
   | c :: rest => (strBody rest).map fun (b, r) => (c :: b, r)
 
-/-- A string literal's body without its escapes (`\n`, `\r`, `\t`, `\0`, `\\`, `\'`, `\"`;
-any other escaped character stands for itself). -/
-def unescape : List Char → List Char
-  | '\\' :: 'n' :: rest => '\n' :: unescape rest
-  | '\\' :: 'r' :: rest => '\r' :: unescape rest
-  | '\\' :: 't' :: rest => '\t' :: unescape rest
-  | '\\' :: '0' :: rest => '\x00' :: unescape rest
-  | '\\' :: c :: rest => c :: unescape rest
-  | c :: rest => c :: unescape rest
-  | [] => []
-
 /-- The text after a `//` comment: everything up to the end of the line, and the line breaks. -/
 def skipComment (cs : List Char) : List Char :=
   (cs.dropWhile fun d => d != '\n' && d != '\r').dropWhile fun d => d == '\n' || d == '\r'
@@ -95,6 +84,52 @@ theorem length_dropWhile_le (p : Char → Bool) : ∀ (l : List Char), (l.dropWh
     · simp
 
 theorem puncts_length : ∀ p ∈ puncts, 1 ≤ p.length := by decide
+
+/-- Whether `c` is a hexadecimal digit. -/
+def isHexDigit (c : Char) : Bool :=
+  c.isDigit || ('a'.toNat ≤ c.toNat && c.toNat ≤ 'f'.toNat) || ('A'.toNat ≤ c.toNat && c.toNat ≤ 'F'.toNat)
+
+/-- The value of the hexadecimal digit `c`. -/
+def hexDigitVal (c : Char) : Nat :=
+  if c.isDigit then c.toNat - '0'.toNat
+  else if c.toNat ≤ 'F'.toNat then c.toNat - 'A'.toNat + 10
+  else c.toNat - 'a'.toNat + 10
+
+/-- The character that the hexadecimal digits `ds` of a `\u{…}` escape name: one to six digits
+whose value is a Unicode scalar value. -/
+def hexChar? (ds : List Char) : Option Char :=
+  let n := ds.foldl (fun acc d => acc * 16 + hexDigitVal d) 0
+  if 1 ≤ ds.length ∧ ds.length ≤ 6 ∧ n.isValidChar then some (Char.ofNat n) else none
+
+/-- A string literal's body without its escapes (`\n`, `\r`, `\t`, `\0`, `\\`, `\'`, `\"`, and
+`\u{…}` with one to six hexadecimal digits, as Cedar decodes them; any other escaped character
+stands for itself). -/
+def unescape (cs : List Char) : List Char :=
+  match cs with
+  | '\\' :: 'n' :: rest => '\n' :: unescape rest
+  | '\\' :: 'r' :: rest => '\r' :: unescape rest
+  | '\\' :: 't' :: rest => '\t' :: unescape rest
+  | '\\' :: '0' :: rest => '\x00' :: unescape rest
+  | '\\' :: 'u' :: '{' :: rest =>
+    match h : rest.dropWhile isHexDigit with
+    | '}' :: after =>
+      match hexChar? (rest.takeWhile isHexDigit) with
+      | some c =>
+        have : after.length < rest.length + 1 := by
+          have := length_dropWhile_le isHexDigit rest
+          rw [h] at this
+          simp at this
+          omega
+        c :: unescape after
+      | none => 'u' :: unescape ('{' :: rest)
+    | _ => 'u' :: unescape ('{' :: rest)
+  | '\\' :: c :: rest => c :: unescape rest
+  | c :: rest => c :: unescape rest
+  | [] => []
+termination_by cs.length
+decreasing_by
+  all_goals simp_wf
+  all_goals omega
 
 /-- The tokens of `cs`, whitespace and `//` comments skipped. -/
 def lex (cs : List Char) : Except String (List Tok) :=

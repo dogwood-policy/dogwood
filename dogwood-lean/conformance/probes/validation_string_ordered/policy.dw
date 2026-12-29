@@ -1,5 +1,5 @@
-// A `String` is ordered. Ordering applies only to `Long`, so the specification rejects it
-// (comparison operands).
+// A `String` is ordered. Ordering applies only to two `Long`s or two `decimal`s, so the
+// specification rejects it (comparison operands).
 permit (principal, action == Drupe::Action::"Read", resource)
 when temporal {
     exists (u: String). (

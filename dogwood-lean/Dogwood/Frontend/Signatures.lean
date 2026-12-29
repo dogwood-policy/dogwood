@@ -1,5 +1,6 @@
 import Dogwood.Frontend.Types
 import Dogwood.Spec.EventSchema
+import Std.Data.HashSet.Lemmas
 
 /-!
 # What is read off the derived event schema
@@ -83,5 +84,42 @@ specification's `EventSchema.isDecisionKind` holds of, sorted. -/
 def decisionKinds (d : DerivedEventSchema) : Result (List String) := do
   let S ← (d.toSpecUntyped).mapError fun m => { stage := .decisionKinds, category := .other, message := m }
   pure (ProviderDecls.sortedSet ((d.events.map (·.kind)).filter S.isDecisionKind))
+
+/-! `EventSchema.isDecisionKind` looks the kind up in every signature, so filtering the kinds of
+`n` events takes time quadratic in `n` (an MCP schema has three events per tool).
+`decisionKindsImpl` puts the kinds of the decision signatures in a hash set once instead.
+`decisionKinds_eq_impl` proves the two equal, and its `csimp` attribute makes the compiled code
+run `decisionKindsImpl` wherever `decisionKinds` is called. -/
+
+/-- The kinds of the decision signatures of a schema. -/
+def decisionKindSet (S : Dogwood.Spec.EventSchema) : Std.HashSet String :=
+  Std.HashSet.ofList ((S.filter (·.decision)).map (·.kind))
+
+/-- `decisionKinds`, in time linear in the number of events, but for the sort and the removal of
+repeated kinds. -/
+def decisionKindsImpl (d : DerivedEventSchema) : Result (List String) := do
+  let S ← (d.toSpecUntyped).mapError fun m => { stage := .decisionKinds, category := .other, message := m }
+  let ks := decisionKindSet S
+  pure (ProviderDecls.sortedSet ((d.events.map (·.kind)).filter ks.contains))
+
+/-- A kind is in the set exactly when the schema's `isDecisionKind` holds of it. -/
+theorem decisionKindSet_contains (S : Dogwood.Spec.EventSchema) (k : String) :
+    (decisionKindSet S).contains k = S.isDecisionKind k := by
+  rw [decisionKindSet, Std.HashSet.contains_ofList, Bool.eq_iff_iff]
+  simp only [List.contains_iff_mem, List.mem_map, List.mem_filter,
+    Dogwood.Spec.EventSchema.isDecisionKind, List.any_eq_true, Bool.and_eq_true, beq_iff_eq]
+  constructor
+  · rintro ⟨s, ⟨hs, hd⟩, rfl⟩; exact ⟨s, hs, hd, rfl⟩
+  · rintro ⟨s, hs, hd, rfl⟩; exact ⟨s, ⟨hs, hd⟩, rfl⟩
+
+/-- **The decision kinds, from the set, are the specification's.** -/
+@[csimp]
+theorem decisionKinds_eq_impl : @decisionKinds = @decisionKindsImpl := by
+  funext d
+  simp only [decisionKinds, decisionKindsImpl]
+  congr
+  funext S
+  have : (decisionKindSet S).contains = S.isDecisionKind := funext (decisionKindSet_contains S)
+  rw [this]
 
 end Dogwood.Frontend

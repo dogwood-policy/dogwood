@@ -1,5 +1,6 @@
 import Dogwood.Frontend.Types
 import Dogwood.Frontend.Identity
+import Std.Data.HashSet.Lemmas
 
 /-!
 # Stable ids and distincters
@@ -144,5 +145,37 @@ def checkDistincter (d : String) : Result Unit :=
 def firstRepeat : List String → List String → Option String
   | _, [] => none
   | seen, d :: rest => if seen.contains d then some d else firstRepeat (d :: seen) rest
+
+/-! ### A linear-time `firstRepeat`
+
+`firstRepeat` looks each distincter up in the list of those before it, so `n` distincters take
+time quadratic in `n`. `firstRepeatImpl` keeps them in a hash set instead. `firstRepeat_eq_impl`
+proves the two equal, and its `csimp` attribute makes the compiled code run `firstRepeatImpl`
+wherever `firstRepeat` is called; `firstRepeat` stays the definition the proofs are about. -/
+
+/-- `firstRepeat`, with the distincters seen so far in a hash set. -/
+def firstRepeatGo (seen : Std.HashSet String) : List String → Option String
+  | [] => none
+  | d :: rest => if seen.contains d then some d else firstRepeatGo (seen.insert d) rest
+
+/-- `firstRepeat`, in time linear in the number of distincters. -/
+def firstRepeatImpl (seen ds : List String) : Option String :=
+  firstRepeatGo (Std.HashSet.ofList seen) ds
+
+theorem firstRepeatGo_eq (h : Std.HashSet String) (l : List String)
+    (hl : ∀ x, h.contains x = l.contains x) : (ds : List String) → firstRepeatGo h ds = firstRepeat l ds
+  | [] => rfl
+  | d :: rest => by
+    simp only [firstRepeatGo, firstRepeat, hl d]
+    split
+    · rfl
+    · refine firstRepeatGo_eq _ _ (fun x => ?_) rest
+      rw [Std.HashSet.contains_insert, List.contains_cons, hl x]
+      cases hx : x == d <;> cases hd : d == x <;> simp_all [beq_iff_eq]
+
+@[csimp]
+theorem firstRepeat_eq_impl : @firstRepeat = @firstRepeatImpl := by
+  funext seen ds
+  exact (firstRepeatGo_eq _ seen (fun x => Std.HashSet.contains_ofList) ds).symm
 
 end Dogwood.Frontend.Ids

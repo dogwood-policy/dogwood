@@ -166,12 +166,15 @@ theorem isAuthorizedEach_eq {rules : List (Policy × Leaves)} {θ₀ : Leaves} {
       (rules.map (·.1)).filterMap (fun p => satisfiedWithEffect θ₀ eff p req es) := fun eff => by
     rw [List.filterMap_map]
     exact Cedar.List.filterMap_congr fun r hr => by
-      simp only [Function.comp, satisfiedWithEffect, satisfied, h r hr] <;> rfl
+      simp only [Function.comp, satisfiedWithEffect, satisfied, h r hr]
+      rfl
   have herr : rules.filterMap (fun r => errored r.2 r.1 req es) =
       (rules.map (·.1)).filterMap (fun p => errored θ₀ p req es) := by
     rw [List.filterMap_map]
     exact Cedar.List.filterMap_congr fun r hr => by
-      simp only [Function.comp, errored, hasError, h r hr] <;> rfl
-  simp only [isAuthorizedEach, isAuthorized, satisfiedPolicies, errorPolicies, hsat, herr] <;> rfl
+      simp only [Function.comp, errored, hasError, h r hr]
+      rfl
+  simp only [isAuthorizedEach, isAuthorized, satisfiedPolicies, errorPolicies, hsat, herr]
+  rfl
 
 end Dogwood.Thm

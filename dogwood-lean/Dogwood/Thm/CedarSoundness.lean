@@ -45,7 +45,7 @@ theorem augmentContext_leaf {P : PolicySet} (hnd : P.hoistedNames.Nodup) (θ : L
     (ctx : Map Attr Value) {i : Nat} (hi : i < P.leafList.length) :
     (P.augmentContext θ ctx).find? (leafAttr i) = some (θ.valueOf P.leafList[i]) := by
   have hne : P.leafList ≠ [] := List.ne_nil_of_length_pos (by omega)
-  simp only [PolicySet.augmentContext, if_neg hne]
+  simp only [PolicySet.augmentContext, ite_eq_right hne]
   rw [make_append_find?, find?_of_mem (by rw [leafEntries_keys]; exact hnd) (mem_leafEntries hi)]
   rfl
 

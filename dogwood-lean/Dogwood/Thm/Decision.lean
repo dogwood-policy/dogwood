@@ -161,7 +161,7 @@ theorem decideWith_of_admits (hσ : σ[n]? = some p) {pr rs : EntityUID}
       | none => .failClosed .temporalError := by
   unfold PolicySet.decideWith
   simp only [hσ, h.kind, h.principal, h.resource, h.event, h.request, h.entities, h.scopes,
-    h.providers, h.outputs, decide_true, Bool.not_true, Bool.false_eq_true, if_false]
+    h.providers, h.outputs, decide_true, Bool.not_true, Bool.false_eq_true, ite_false]
   cases respond p.event pr rs <;> rfl
 
 /-- **A decided outcome passed every check.** An outcome the response decides was decided at a
@@ -276,7 +276,7 @@ theorem decideWith_decision?_isSome (hσ : σ[n]? = some p)
     (hk : P.schema.isDecisionKind p.event.kind = true) :
     (P.decideWith rules ω σ n respond).decision?.isSome = true := by
   unfold PolicySet.decideWith
-  simp only [hσ, hk, Bool.not_true, Bool.false_eq_true, if_false]
+  simp only [hσ, hk, Bool.not_true, Bool.false_eq_true, ite_false]
   split
   · rfl
   · rfl
@@ -307,7 +307,7 @@ theorem decideWith_congr {σ₁ σ₂ : Trace} {n₁ n₂ : Nat} {respond₁ res
   | some p =>
     simp only
     by_cases hk : P.schema.isDecisionKind p.event.kind = true
-    · simp only [hk, Bool.not_true, Bool.false_eq_true, if_false]
+    · simp only [hk, Bool.not_true, Bool.false_eq_true, ite_false]
       cases hpr : p.event.principal with
       | none => rfl
       | some pr =>
@@ -325,7 +325,7 @@ theorem decideWith_congr {σ₁ σ₂ : Trace} {n₁ n₂ : Nat} {respond₁ res
                 · cases hω : rules.providersFail ω p.event
                   · cases ho : P.providerOutputsConform rules ω p.event
                     · simp [he, hreq, hes]
-                    · simp only [he, decide_true, Bool.not_true, Bool.false_eq_true, if_false, hreq,
+                    · simp only [he, decide_true, Bool.not_true, Bool.false_eq_true, ite_false, hreq,
                         hes]
                       rw [h p pr rs hσ ⟨hk, hpr, hrs, he, hreq, hes, hsc, hω, ho⟩]
                   · simp [he, hreq, hes]

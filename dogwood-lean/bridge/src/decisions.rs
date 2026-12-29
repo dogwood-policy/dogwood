@@ -737,7 +737,7 @@ mod tests {
 
     /// Ids that Cedar's form of a uid escapes: quotes and a backslash, control characters, the
     /// line and paragraph separators, a combining mark at the start (escaped) and after a letter
-    /// (not escaped), a byte-order mark, and characters outside the basic plane.
+    /// (escaped since Rust 1.100), a byte-order mark, and characters outside the basic plane.
     const IDS: &[&str] = &[
         "alice",
         "",

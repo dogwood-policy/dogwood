@@ -46,6 +46,46 @@ fn schema_from_mcp_manifest_shortcut() {
 
 #[cfg(feature = "mcp-schema")]
 #[test]
+fn mcp_tool_and_property_names_need_not_be_cedar_identifiers() {
+    // A tool name and a property name with a `-` keep their names as the
+    // action's name and the attribute's name. The generator escapes only the
+    // name of the input type that it derives from the tool name.
+    let manifest = r#"[{
+        "name": "get-weather",
+        "inputSchema": {
+            "type": "object",
+            "properties": { "zip-code": { "type": "string" } },
+            "required": ["zip-code"]
+        }
+    }]"#;
+    let schema = dogwood_language::mcp_to_cedar_schema(manifest).expect("generates a schema");
+    assert!(schema.contains(r#"action "get-weather""#), "{schema}");
+    assert!(
+        schema.contains("type CDRG26__get_2d_weatherInput"),
+        "{schema}"
+    );
+
+    let policy = r#"
+permit (principal, action == Drupe::Action::"get-weather", resource)
+when { context.input["zip-code"] == "98109" };
+"#;
+    let policy_schema =
+        PolicySchema::from_mcp_manifest(manifest).expect("builds from MCP manifest");
+    let policies = LoweredPolicySet::from_str(policy, &ServiceSchema::defaults(), &policy_schema)
+        .expect("parses against MCP schema");
+    let result = Validator::new().validate(&policies);
+    assert!(
+        result.validation_passed(),
+        "expected no errors, got: {:?}",
+        result
+            .validation_errors()
+            .map(|e| e.to_string())
+            .collect::<Vec<_>>()
+    );
+}
+
+#[cfg(feature = "mcp-schema")]
+#[test]
 fn schema_builder_mcp_manifest_composes_with_other_parts() {
     // The MCP-generated action schema composes with a default service schema,
     // and produces an authorizer that decides.

@@ -1161,6 +1161,9 @@ fn temporal_rule_display(rule: &Rule) -> &'static str {
         Rule::glued_for => "'for'",
         Rule::glued_where => "'where'",
         Rule::glued_within => "'within'",
+        // Only used inside a negative lookahead, so it should not appear in
+        // an error's expected tokens.
+        Rule::reserved_call_name => "reserved name",
 
         // Macro sigils
         Rule::param_ref => "parameter reference",
@@ -2179,6 +2182,117 @@ mod tests {
             .is_err(),
             "`let … in …` should no longer parse"
         );
+    }
+
+    // ─── A reserved name followed by `(` is never a macro call ──────
+
+    /// The single argument of a top-level macro call `name(arg)`.
+    fn only_call_arg<'a>(c: &'a Condition, name: &str) -> &'a CallArg {
+        match &c.kind {
+            ConditionKind::Call(call) => {
+                assert_eq!(call.name, name);
+                assert_eq!(call.args.len(), 1, "{call:?}");
+                &call.args[0]
+            }
+            other => panic!("expected a call to `{name}`, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn tp_only_macro_body_is_a_condition() {
+        // A body that is just `tp(?t)` was read as a value body
+        // calling a macro named `tp`, then rejected as macro-in-macro.
+        for (src, slot) in [
+            ("tp(?t)", BinderSlot::ParamRef("t".into())),
+            ("(tp(?t))", BinderSlot::ParamRef("t".into())),
+            ("tp( ?t )", BinderSlot::ParamRef("t".into())),
+            ("tp(t)", BinderSlot::Name("t".into())),
+            ("tp($t)", BinderSlot::BinderRef("t".into())),
+        ] {
+            let body = parse_macro_body(src, DEFAULT_MAX_DEPTH)
+                .unwrap_or_else(|e| panic!("`{src}`: {e}"));
+            match &body {
+                crate::ast::MacroBody::TemporalCondition(Condition {
+                    kind: ConditionKind::Tp { var },
+                    ..
+                }) => assert_eq!(var, &slot, "`{src}`"),
+                other => panic!("`{src}`: expected a `tp` condition body, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn aggregation_over_tp_is_still_a_value_body() {
+        let body = parse_macro_body("count for (t: Timepoint). where tp(t)", DEFAULT_MAX_DEPTH)
+            .expect("an aggregation body parses");
+        assert!(
+            matches!(
+                &body,
+                crate::ast::MacroBody::TemporalValue(Term::Agg(a))
+                    if matches!(a.kind, AggExprKind::Count { .. })
+            ),
+            "expected TemporalValue(Count), got {body:?}"
+        );
+    }
+
+    #[test]
+    fn decimal_call_argument_is_a_decimal_literal() {
+        // `decimal("1.50")` as a call argument was read as a
+        // condition calling a macro named `decimal`.
+        for src in [r#"paid(decimal("1.50"))"#, r#"paid(decimal ("1.50"))"#] {
+            match only_call_arg(&parse(src), "paid") {
+                CallArg::Term(Term::Decimal(d)) => assert_eq!(d, "1.50", "`{src}`"),
+                other => panic!("`{src}`: expected a decimal term argument, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn decimal_comparison_argument_is_still_a_condition() {
+        // A comparison that starts with a decimal literal is a condition,
+        // as before: `comparison` matches ahead of the `call` alternative.
+        let c = parse(r#"keep(decimal("1.5") > decimal("1.0"))"#);
+        assert!(
+            matches!(
+                only_call_arg(&c, "keep"),
+                CallArg::Condition(Condition {
+                    kind: ConditionKind::Comparison { .. },
+                    ..
+                })
+            ),
+            "{c:?}"
+        );
+    }
+
+    #[test]
+    fn reserved_name_with_a_bad_argument_is_a_parse_error() {
+        // Malformed `tp(…)`, and the extension constructors that temporal
+        // conditions do not support, fail to parse rather than reaching
+        // the expander as calls to an unknown or recursive macro.
+        for src in [
+            "exists (t: Timepoint). tp(foo(t))",
+            r#"paid(datetime("2024-01-01"))"#,
+            r#"paid(duration("1h"))"#,
+            r#"paid(ip("10.0.0.1"))"#,
+        ] {
+            let err = parse_condition(src).expect_err(src);
+            assert!(!err.contains("macro"), "`{src}`: {err}");
+        }
+        let err = parse_macro_body("tp(foo(?t))", DEFAULT_MAX_DEPTH).expect_err("tp(foo(?t))");
+        assert!(!err.contains("macro"), "{err}");
+    }
+
+    #[test]
+    fn a_longer_name_that_starts_with_a_reserved_one_is_a_call() {
+        for (src, name) in [
+            ("tpx(a)", "tpx"),
+            ("ipv4(a)", "ipv4"),
+            ("counter(a)", "counter"),
+            ("decimals(a)", "decimals"),
+            ("format(a)", "format"),
+        ] {
+            only_call_arg(&parse(src), name);
+        }
     }
 
     // ── Depth ───────────────────────────────────────────────────────────

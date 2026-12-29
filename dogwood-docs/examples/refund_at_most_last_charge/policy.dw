@@ -1,0 +1,28 @@
+// Forbid a refund of more than the last charge that lookup_customer returned
+// to the same agent, for the same customer, in the same session.
+//
+// The right side of the since binds the charge of a lookup response in the
+// last 24 hours. The left side, a negated response predicate, must hold at
+// each event after that response. Thus only the most recent response with a
+// last_charge can be the anchor, and a later one replaces the earlier charge.
+// A response with no last_charge does not replace the charge. Two decimals
+// compare by value, so decimal("42.500") > decimal("42.50") is false.
+
+permit (principal, action, resource);
+
+@id("refund_at_most_last_charge")
+forbid (principal, action == Shop::Action::"refund", resource)
+when temporal {
+    exists (charge: decimal). (
+        (!Shop::Action::"lookup_customer"::response{
+            input.customerId: context.input.customerId,
+            output.last_charge: *,
+            sessionId: context.system.sessionId
+        } since within 24h Shop::Action::"lookup_customer"::response{
+            input.customerId: context.input.customerId,
+            output.last_charge: charge,
+            sessionId: context.system.sessionId
+        })
+        && context.input.amount > charge
+    )
+};

@@ -1,7 +1,9 @@
 import Dogwood.Spec.Validity
 import Dogwood.Eval.Safety
+import Dogwood.Eval.SafetyFast
 import Dogwood.Eval.Typing
 import Dogwood.Eval.Scopes
+import Dogwood.Frontend.Validate.CedarIndex
 
 /-!
 # Deciding validity
@@ -89,7 +91,7 @@ variable (P : PolicySet)
 /-- The problems found in one temporal leaf of the rule `p`, at a position with the facts `F`. -/
 def leafFindings (p : Policy) (F : List Guard) (φ : Formula) : List Finding :=
   (P.envsOf p).flatMap (fun env => φ.check (P.typingCtx env F) []) ++
-    (if isSafeB φ then [] else [.safety]) ++
+    (if Fast.fastIsSafeB φ then [] else [.safety]) ++
     (if φ.monitorsTimeB then [] else [.timeDependence])
 
 /-- The problems found in the leaves of the rule `p`. -/

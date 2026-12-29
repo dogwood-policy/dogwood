@@ -735,6 +735,97 @@ when temporal { formerly within 1h App::Action::"Outside"::request{} };
     );
 }
 
+/// [`SCHEMA_WITH_EXTERNALS`]'s entity types, with an enumerated entity type
+/// as the parent of the `external` one.
+const SCHEMA_WITH_EXTERNAL_ENUM_ANCESTOR: &str = r#"
+namespace App {
+  type LoginInput = { user: String, server: String };
+  type ReadInput = { user: String, document: String, tags: Set<String> };
+
+  entity Gateway;
+  entity Application enum ["TinyTodo"];
+  entity OAuthUser = { id: String };
+  external entity Remote in [Application];
+
+  action "Login" appliesTo {
+    principal: [OAuthUser], resource: [Gateway],
+    context: { input: LoginInput }
+  };
+  action "Read" appliesTo {
+    principal: [OAuthUser], resource: [Gateway],
+    context: { input: ReadInput }
+  };
+}
+"#;
+
+#[test]
+fn an_external_entity_type_with_an_enumerated_ancestor_lowers_then_fails_validation() {
+    // Cedar accepts an `external` entity type whose ancestor is an enumerated
+    // entity type, so the schema builds and the rule lowers. Validation
+    // rejects the rule twice: Cedar because the schema is incomplete, and
+    // Dogwood because an entity type has an enumerated ancestor.
+    let src = r#"
+permit (principal, action == App::Action::"Read", resource)
+when temporal { formerly within 1h App::Action::"Login"::request{input.user: context.input.user} };
+"#;
+    let result = validate_source(src, SCHEMA_WITH_EXTERNAL_ENUM_ANCESTOR, None);
+    let errors: Vec<_> = result.validation_errors().collect();
+    assert_eq!(errors.len(), 2, "expected two errors, got:\n{result:?}");
+    assert!(
+        errors
+            .iter()
+            .any(|e| matches!(e, ValidationError::Cedar { .. })
+                && e.to_string().contains("schema is incomplete")),
+        "expected Cedar's incomplete-schema error, got:\n{result:?}"
+    );
+    assert!(
+        errors.iter().any(|e| matches!(
+            e,
+            ValidationError::Extension { code: "schema", message, .. }
+                if message.starts_with(
+                    "the enumerated entity type `App::Application` is an ancestor of `App::Remote`"
+                )
+        )),
+        "expected Dogwood's enumerated-ancestor error, got:\n{result:?}"
+    );
+}
+
+/// [`SCHEMA`]'s actions, with a comma after the last item of a list of
+/// entity types, of an action's parents and of an enum's choices.
+const SCHEMA_WITH_TRAILING_COMMAS: &str = r#"
+namespace App {
+  type LoginInput = { user: String, server: String };
+  type ReadInput = { user: String, document: String, tags: Set<String> };
+
+  entity Tenant;
+  entity Gateway in [Tenant,];
+  entity OAuthUser = { id: String };
+  entity Color enum ["red", "blue",];
+
+  action "Login" appliesTo {
+    principal: [OAuthUser,], resource: [Gateway,],
+    context: { input: LoginInput }
+  };
+  action "Read" in ["Login",] appliesTo {
+    principal: [OAuthUser], resource: [Gateway],
+    context: { input: ReadInput }
+  };
+}
+"#;
+
+#[test]
+fn a_schema_with_trailing_commas_in_lists_validates() {
+    let src = r#"
+permit (principal, action == App::Action::"Read", resource)
+when temporal { formerly within 1h App::Action::"Login"::request{input.user: context.input.user} };
+"#;
+    let result = validate_source(src, SCHEMA_WITH_TRAILING_COMMAS, None);
+    assert!(
+        result.validation_passed(),
+        "expected no errors, got:\n{result:?}"
+    );
+}
+
 #[test]
 fn when_temporal_clause_uses_unknown_predicate_then_temporal_error() {
     let src = r#"

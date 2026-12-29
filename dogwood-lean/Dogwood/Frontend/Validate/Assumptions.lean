@@ -1,5 +1,6 @@
 import Dogwood.Frontend.Validate.Cedar
 import Dogwood.Eval.Validity
+import Dogwood.Eval.SafetyFast
 
 /-!
 # What the frontend's earlier stages guarantee, as checks on the lowered set
@@ -135,7 +136,8 @@ end
 operands, sums its own binders, and is safe (`check_condition`, `check_demands`, which are
 stricter than `Formula.IsSafe`). -/
 def parseChecked (φ : Formula) : Bool :=
-  φ.fv.isEmpty && noReservedF φ && wellPlacedF φ && summandsOwnF φ && Dogwood.Eval.isSafeB φ
+  φ.fv.isEmpty && noReservedF φ && wellPlacedF φ && summandsOwnF φ &&
+    Dogwood.Eval.Fast.fastIsSafeB φ
 
 /-- Every temporal leaf of the lowered set passed the parse-time checks. -/
 def leavesParseChecked (l : Lowered) : Bool :=

@@ -344,6 +344,8 @@ fn temporal_predicate_type_check_is_invariant_under_action_id_escaping() {
     }
 }
 
+/// The ids are ASCII, which Cedar's `Display` and the crate's diagnostics
+/// (`escape::escape_debug`) escape alike under every Rust release.
 #[test]
 fn temporal_diagnostics_render_action_ids_like_cedar_eids() {
     for source in [r#"a\"b"#, r#"a\\b"#, r#"\u{e}"#] {

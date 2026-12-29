@@ -77,7 +77,7 @@ fn validate_predicate(
 
     let Some(event) = schema.get(&p.namespace, &p.action, &p.kind) else {
         let head = qualified_head(&p.namespace, &p.action, &p.kind);
-        let action = cedar_policy_core::ast::Eid::new(p.action.as_str()).escaped();
+        let action = crate::escape::escape_debug(p.action.as_str());
         return Err(format!(
             "predicate `{head}` does not name a declared event \
              (no event kind `{}` derived for action `{}`)",
@@ -117,7 +117,7 @@ fn validate_predicate(
 /// Render a predicate head for error messages, e.g.
 /// `Drupe::Action::"Login"::request`.
 fn qualified_head(namespace: &[String], action: &str, kind: &str) -> String {
-    let action = cedar_policy_core::ast::Eid::new(action).escaped();
+    let action = crate::escape::escape_debug(action);
     if namespace.is_empty() {
         format!("\"{action}\"::{kind}")
     } else {
@@ -187,21 +187,26 @@ mod tests {
         validate_condition(&cond, &derived)
     }
 
+    /// The event head and the id of an action source (decoded by Cedar's
+    /// parser), as the crate's diagnostics escape them.
     fn cedar_event_head(action_source: &str, kind: &str) -> (String, String) {
         let uid: cedar_policy_core::ast::EntityUID = format!(r#"Drupe::Action::"{action_source}""#)
             .parse()
             .expect("Cedar action UID parses");
-        (format!("{uid}::{kind}"), uid.eid().escaped().to_string())
+        let id = crate::escape::escape_debug(uid.eid().as_ref());
+        (format!("{}::\"{id}\"::{kind}", uid.entity_type()), id)
     }
 
     #[test]
-    fn escaped_action_diagnostic_heads_match_cedar_uid_display() {
+    fn escaped_action_diagnostic_heads_match_cedar_uid_form() {
         for action_source in [
             r#"a\"b"#,
             r#"a\\b"#,
             r#"\u{e}"#,
             r#"u\u{0_1_2_3}"#,
             r#"\\u{e}"#,
+            r#"e\u{301}"#,
+            "\u{558}",
         ] {
             let (head, _) = cedar_event_head(action_source, "request");
             let error = check_action(action_source, "request", "input.missing: x")

@@ -230,11 +230,131 @@ def MergedEntries.cedarified (m : MergedEntries) : Cedarified :=
     providerRules := m.providerRules, referencedEnums := m.referencedEnums,
     enumNames := m.enumNames }
 
+/-- Merge the entries, in order, starting from nothing. -/
+def mergeAll (es : List Entry) : Result MergedEntries :=
+  es.foldlM (init := ({} : MergedEntries)) MergedEntries.add
+
+/-! ### A linear-time `mergeAll`
+
+`MergedEntries.add` appends each entry's lists to the lists merged so far, looks the entry's rule
+ids up in the ids merged so far, and counts them, so merging `n` entries takes time quadratic in
+`n`. `mergeAllImpl` merges into arrays, with the rule ids merged so far in a hash set.
+`mergeAll_eq_impl` proves the two equal, and its `csimp` attribute makes the compiled code run
+`mergeAllImpl`; `mergeAll` and `MergedEntries.add` stay the definitions the proofs are about. -/
+
+/-- `MergedEntries`, as `mergeAllImpl` accumulates it. -/
+structure MergeAcc where
+  policies : Array Dogwood.Spec.Policy := #[]
+  contextFields : Array ContextField := #[]
+  providerFields : Array ProviderField := #[]
+  ruleIds : Array String := #[]
+  seen : Std.HashSet String := {}
+  ruleKeys : Array String := #[]
+  temporalRules : Array Nat := #[]
+  providerRules : Array Nat := #[]
+  referencedEnums : List String := []
+  enumNames : List (String × String) := []
+  pinned : Array Condition := #[]
+  contextReads : Array (Bool × String) := #[]
+
+/-- The merged entries an accumulator stands for. -/
+def MergeAcc.toMerged (a : MergeAcc) : MergedEntries :=
+  { policies := a.policies.toList, contextFields := a.contextFields.toList,
+    providerFields := a.providerFields.toList, ruleIds := a.ruleIds.toList,
+    ruleKeys := a.ruleKeys.toList, temporalRules := a.temporalRules.toList,
+    providerRules := a.providerRules.toList, referencedEnums := a.referencedEnums,
+    enumNames := a.enumNames, pinned := a.pinned.toList, contextReads := a.contextReads.toList }
+
+/-- `MergedEntries.add`, on an accumulator. -/
+def MergeAcc.add (a : MergeAcc) (e : Entry) : Result MergeAcc := do
+  let c := e.lowered.cedarified
+  if a.ruleIds.isEmpty then pure ()
+  else
+    match c.ruleIds.find? (a.seen.contains ·) with
+    | some id => throw (duplicatePolicyError id)
+    | none => pure ()
+  let offset := a.ruleIds.size
+  return {
+    policies := a.policies ++ c.policies
+    contextFields := a.contextFields ++ c.contextFields
+    providerFields := a.providerFields ++ c.providerFields
+    ruleIds := a.ruleIds ++ c.ruleIds
+    seen := a.seen.insertMany c.ruleIds
+    ruleKeys := a.ruleKeys ++ c.ruleKeys
+    temporalRules := a.temporalRules ++ c.temporalRules.map (· + offset)
+    providerRules := a.providerRules ++ c.providerRules.map (· + offset)
+    referencedEnums := unionSorted a.referencedEnums c.referencedEnums
+    enumNames := extendSorted a.enumNames c.enumNames
+    pinned := a.pinned ++ e.pinned
+    contextReads := a.contextReads ++ Cedarify.authoredReads e.input.expanded }
+
+/-- `mergeAll`, in time linear in the number and the size of the entries, except for the
+referenced enums and the enum names, which are still merged as sorted lists (`unionSorted`,
+`extendSorted`): time `O(n · E²)` and stack `O(E)` for `n` entries and `E` enum names, which the
+schema and the provider declarations bound. -/
+def mergeAllImpl (es : List Entry) : Result MergedEntries :=
+  (es.foldlM (init := ({} : MergeAcc)) MergeAcc.add).map MergeAcc.toMerged
+
+/-- An accumulator stands for merged entries: the same lists, and the rule ids in its set. -/
+def MergeAcc.Rel (a : MergeAcc) (m : MergedEntries) : Prop :=
+  a.toMerged = m ∧ ∀ x, a.seen.contains x = m.ruleIds.contains x
+
+theorem MergeAcc.add_rel {a : MergeAcc} {m : MergedEntries} (h : a.Rel m) (e : Entry) :
+    match m.add e with
+    | .error err => a.add e = .error err
+    | .ok m' => ∃ a', a.add e = .ok a' ∧ a'.Rel m' := by
+  obtain ⟨rfl, hs⟩ := h
+  have hfind : e.lowered.cedarified.ruleIds.find? (a.seen.contains ·) =
+      e.lowered.cedarified.ruleIds.find? (a.ruleIds.toList.contains ·) := by
+    congr 1; funext x; exact hs x
+  have hemp : a.ruleIds.isEmpty = a.ruleIds.toList.isEmpty := by
+    simp
+  simp only [MergedEntries.add, MergeAcc.add, MergeAcc.toMerged] at hs ⊢
+  cases hr : a.ruleIds.toList with
+  | nil =>
+    have : a.ruleIds.isEmpty = true := by rw [hemp, hr]; rfl
+    simp only [this, ↓reduceIte, pure, Except.pure]
+    refine ⟨_, rfl, ?_, ?_⟩
+    · simp [MergeAcc.toMerged, Array.toList_appendList, hr, ← Array.length_toList]
+    · intro x; simp [Std.HashSet.contains_insertMany_list, hs, hr]
+  | cons y ys =>
+    have : a.ruleIds.isEmpty = false := by rw [hemp, hr]; rfl
+    simp only [this, Bool.false_eq_true, ↓reduceIte, hfind, hr]
+    cases hf : List.find? (fun x => (y :: ys).contains x) e.lowered.cedarified.ruleIds with
+    | some id => simp [bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
+    | none =>
+      simp only [pure, Except.pure]
+      refine ⟨_, rfl, ?_, ?_⟩
+      · simp [MergeAcc.toMerged, Array.toList_appendList, hr, ← Array.length_toList]
+      · intro x; simp [Std.HashSet.contains_insertMany_list, hs, hr, Bool.or_assoc]
+
+theorem MergeAcc.foldlM_rel : (es : List Entry) → (a : MergeAcc) → (m : MergedEntries) → a.Rel m →
+    (es.foldlM (init := a) MergeAcc.add).map MergeAcc.toMerged =
+      es.foldlM (init := m) MergedEntries.add
+  | [], a, m, h => by simp [List.foldlM_nil, pure, Except.pure, Except.map, h.1]
+  | e :: es, a, m, h => by
+    have step := MergeAcc.add_rel h e
+    simp only [List.foldlM_cons, bind, Except.bind]
+    cases hm : m.add e with
+    | error err =>
+      rw [hm] at step
+      simp only [step, Except.map]
+    | ok m' =>
+      rw [hm] at step
+      obtain ⟨a', ha, hr⟩ := step
+      simp only [ha]
+      exact MergeAcc.foldlM_rel es a' m' hr
+
+@[csimp]
+theorem mergeAll_eq_impl : @mergeAll = @mergeAllImpl := by
+  funext es
+  exact (MergeAcc.foldlM_rel es {} {} ⟨rfl, fun _ => by simp [Std.HashSet.contains_empty]⟩).symm
+
 /-- Merge lowered entries, in order, into one lowered set over the base (crate `api::merge`):
 the schema augmented once with every entry's hoisted fields, then the executable and
 relativized leaves, the providers' declarations, and the compiled schema. -/
 def mergeEntries (b : Base) (es : List Entry) : Result Lowered := do
-  let m ← es.foldlM (init := ({} : MergedEntries)) MergedEntries.add
+  let m ← mergeAll es
   let c := m.cedarified
   let augmented ← Augment.augment b.actionSchema b.declarations c.referencedEnums
     (withConditions c.contextFields m.pinned) c.providerFields

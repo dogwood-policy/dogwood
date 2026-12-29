@@ -32,11 +32,12 @@ one determines which operators are legal in a `when` body:
 |-------------|-------------------|----------------------------------------------|
 | `String`    | UTF-8 text        | `==`, `!=`, `like`                            |
 | `Long`      | 64-bit integer    | `<`, `<=`, `>`, `>=`, `==`, `!=`              |
-| `decimal`   | fixed-point value | `==`, `!=` only (no ordered comparisons)      |
+| `decimal`   | fixed-point value | `==`, `!=` only (no `<`, `<=`, `>`, `>=`)     |
 | `Bool`      | true / false      | `==`, `!=`, `&&`, `\|\|`, `!`                  |
 | `datetime`  | wall-clock time   | `<`, `<=`, `>`, `>=`, `==`, `!=`              |
 
-`decimal` is the odd one out: ordered comparisons on a decimal
-field will fail validation. When a tool returns a decimal
-(e.g. `proceeds` on `SellShares`), use it for equality only or
-feed it into a temporal `sum` aggregation (later examples).
+`decimal` is the odd one out. In a Cedar expression, `<`, `<=`,
+`>` and `>=` on a decimal field fail validation. To order a
+decimal there, such as `proceeds` on `SellShares`, use the
+decimal methods (`.lessThan(…)` and the others). Inside
+`temporal { … }`, `<`, `<=`, `>` and `>=` order two decimals.

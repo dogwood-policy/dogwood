@@ -25,9 +25,7 @@ const SHARED_PROVIDER_TYPE_ANNOTATION: &str = "dogwood_provider_context";
 const SHARED_PROVIDER_TYPE_VERSION: &str = "1.1";
 
 fn escaped_action_id(action_id: &str) -> String {
-    cedar_policy_core::ast::Eid::new(action_id)
-        .escaped()
-        .to_string()
+    crate::escape::escape_debug(action_id)
 }
 
 /// Add a required `Bool` field to each listed action's context record,
@@ -1418,15 +1416,22 @@ mod tests {
         r#"u\u{0_1_2_3}"#,
         r#"\\u{e}"#,
         "犬",
+        // Written differently by Rust 1.99 and 1.100: a grapheme extender
+        // after another character, which 1.100 escapes, and a letter that
+        // Unicode 18 assigns, which 1.99 escapes.
+        r#"e\u{301}"#,
+        "\u{558}",
     ];
 
+    /// The id an action source decodes to (Cedar's parser), and that id as the
+    /// crate's diagnostics escape it.
     fn cedar_action_id(action_source: &str) -> (String, String) {
         let uid: cedar_policy_core::ast::EntityUID = format!(r#"Drupe::Action::"{action_source}""#)
             .parse()
             .expect("Cedar action UID parses");
         (
             uid.eid().as_ref().to_string(),
-            uid.eid().escaped().to_string(),
+            crate::escape::escape_debug(uid.eid().as_ref()),
         )
     }
 
@@ -2316,7 +2321,7 @@ mod tests {
         // A dummy temporal leaf — the schema augmentation doesn't inspect it,
         // it just carries it for authorize-time evaluation.
         let temporal = Temporal::parse(
-            "formerly(action == Action::\"Read\")",
+            "formerly within 1h App::Action::\"Read\"::request{}",
             Span { start: 0, end: 0 },
         )
         .expect("dummy temporal parses");

@@ -91,12 +91,12 @@ theorem Term.checkSimple?_ok_iff (C : TypingCtx) (Γ : Bindings) : (t : Term) �
     split
     · rename_i ty h
       by_cases hs : ty.temporalSupported = true
-      · simp only [hs, if_true, Except.ok.injEq]
+      · simp only [hs, ite_true, Except.ok.injEq]
         constructor
         · intro h'; subst h'; exact .context h hs
         · intro h'; cases h' with
           | context h'' _ => rw [h] at h''; cases h''; rfl
-      · simp only [hs, Bool.false_eq_true, if_false, reduceCtorEq, false_iff]
+      · simp only [hs, Bool.false_eq_true, ite_false, reduceCtorEq, false_iff]
         intro h'; cases h' with
         | context h'' hs' => rw [h] at h''; cases h''; exact hs hs'
     · rename_i h
@@ -116,13 +116,13 @@ theorem Term.checkSimple?_ok_iff (C : TypingCtx) (Γ : Bindings) : (t : Term) �
     split
     · rename_i ty h
       by_cases hs : ty.temporalSupported = true
-      · simp only [hs, if_true, Except.ok.injEq]
+      · simp only [hs, ite_true, Except.ok.injEq]
         constructor
         · intro h'; subst h'; exact .scopeAttr (by simp) h hs
         · intro h'
           cases h' with
           | scopeAttr _ h'' _ => rw [h] at h''; cases h''; rfl
-      · simp only [hs, Bool.false_eq_true, if_false, reduceCtorEq, false_iff]
+      · simp only [hs, Bool.false_eq_true, ite_false, reduceCtorEq, false_iff]
         intro h'
         cases h' with
         | scopeAttr _ h'' hs' => rw [h] at h''; cases h''; exact hs hs'
@@ -351,7 +351,7 @@ theorem Aggregate.check_eq_nil_iff (C : TypingCtx) (Γ : Bindings) : (a : Aggreg
         | sum hd hs hb =>
           rw [h] at hd; cases hd
           refine ⟨?_, hb⟩
-          rw [if_pos (List.contains_iff_mem.mpr hs)]
+          rw [ite_eq_left (List.contains_iff_mem.mpr hs)]
 
 theorem Formula.check_eq_nil_iff (C : TypingCtx) (Γ : Bindings) : (φ : Formula) →
     (φ.check C Γ = [] ↔ Formula.WellTyped C Γ φ)
@@ -373,7 +373,7 @@ theorem Formula.check_eq_nil_iff (C : TypingCtx) (Γ : Bindings) : (φ : Formula
       split at hw
       · rename_i hc; exact .formerly hc h
       · cases hw
-    · intro h; cases h; rename_i hw h; exact ⟨by rw [if_pos hw], h⟩
+    · intro h; cases h; rename_i hw h; exact ⟨by rw [ite_eq_left hw], h⟩
   | .previous w φ => by
     simp only [Formula.check, List.append_eq_nil_iff, Formula.check_eq_nil_iff C Γ φ]
     constructor
@@ -381,7 +381,7 @@ theorem Formula.check_eq_nil_iff (C : TypingCtx) (Γ : Bindings) : (φ : Formula
       split at hw
       · rename_i hc; exact .previous hc h
       · cases hw
-    · intro h; cases h; rename_i hw h; exact ⟨by rw [if_pos hw], h⟩
+    · intro h; cases h; rename_i hw h; exact ⟨by rw [ite_eq_left hw], h⟩
   | .since φ w ψ => by
     simp only [Formula.check, List.append_eq_nil_iff, Formula.check_eq_nil_iff C Γ φ,
       Formula.check_eq_nil_iff C Γ ψ]
@@ -392,7 +392,7 @@ theorem Formula.check_eq_nil_iff (C : TypingCtx) (Γ : Bindings) : (φ : Formula
       · cases hw
     · intro h
       cases h with
-      | since hw h₁ h₂ => exact ⟨⟨by rw [if_pos hw], h₁⟩, h₂⟩
+      | since hw h₁ h₂ => exact ⟨⟨by rw [ite_eq_left hw], h₁⟩, h₂⟩
   | .pred a k args => by
     simp only [Formula.check]
     split
@@ -414,7 +414,7 @@ theorem Formula.check_eq_nil_iff (C : TypingCtx) (Γ : Bindings) : (φ : Formula
         cases h' with
         | pred hs hargs hpins =>
           rw [h] at hs; cases hs
-          exact ⟨hargs, by rw [if_pos ((pinsTypedB_iff C sig).mpr hpins)]⟩
+          exact ⟨hargs, by rw [ite_eq_left ((pinsTypedB_iff C sig).mpr hpins)]⟩
   | .cmp op l r => by
     have ihl := Term.check?_ok_iff C Γ l
     have ihr := Term.check?_ok_iff C Γ r
@@ -433,16 +433,20 @@ theorem Formula.check_eq_nil_iff (C : TypingCtx) (Γ : Bindings) : (φ : Formula
         have hord' := (isOrder_iff op).mp hord
         split
         · rename_i hint
-          simp only [Bool.and_eq_true, beq_iff_eq] at hint
-          obtain ⟨rfl, rfl⟩ := hint
+          simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at hint
           simp only [true_iff]
-          exact .ord hord' hl' hr'
+          rcases hint with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+          · exact .ord hord' hl' hr'
+          · exact .ordDecimal hord' hl' hr'
         · rename_i hint
           have no : ¬ Formula.WellTyped C Γ (.cmp op l r) := by
             intro h'
             cases h' with
             | eq hno _ _ _ => exact hno hord'
             | ord _ h₁ h₂ =>
+              obtain ⟨rfl, rfl⟩ := back h₁ h₂
+              simp at hint
+            | ordDecimal _ h₁ h₂ =>
               obtain ⟨rfl, rfl⟩ := back h₁ h₂
               simp at hint
           split <;> simp only [reduceCtorEq, false_iff] <;> exact no
@@ -460,6 +464,7 @@ theorem Formula.check_eq_nil_iff (C : TypingCtx) (Γ : Bindings) : (φ : Formula
               obtain ⟨rfl, rfl⟩ := back h₁ h₂
               exact hc ((eqCompatibleB_iff l r _ _).mpr hc')
             | ord h _ _ => exact hord' h
+            | ordDecimal h _ _ => exact hord' h
           split <;> simp only [reduceCtorEq, false_iff] <;> exact no
     · rename_i hne
       have hpl := Term.problems_eq_nil_iff C Γ l
@@ -474,6 +479,7 @@ theorem Formula.check_eq_nil_iff (C : TypingCtx) (Γ : Bindings) : (φ : Formula
         cases h' with
         | eq _ hl hr _ => exact (hne _ _ ((ihl _).mpr hl) ((ihr _).mpr hr)).elim
         | ord _ hl hr => exact (hne _ _ ((ihl _).mpr hl) ((ihr _).mpr hr)).elim
+        | ordDecimal _ hl hr => exact (hne _ _ ((ihl _).mpr hl) ((ihr _).mpr hr)).elim
   | .exist x φ => by
     simp only [Formula.check]
     split

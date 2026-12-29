@@ -178,6 +178,8 @@ theorem Formula.WellTyped.of_agree (h : CtxAgree N C₁ C₂) (hpins : PinsAvoid
     .eq hop (Term.Typed.of_agree h hpins ha.1 hl) (Term.Typed.of_agree h hpins ha.2 hr) hc
   | ha, .ord hop hl hr =>
     .ord hop (Term.Typed.of_agree h hpins ha.1 hl) (Term.Typed.of_agree h hpins ha.2 hr)
+  | ha, .ordDecimal hop hl hr =>
+    .ordDecimal hop (Term.Typed.of_agree h hpins ha.1 hl) (Term.Typed.of_agree h hpins ha.2 hr)
   | ha, .exist hs h₁ =>
     .exist (by rw [← h.ets]; exact hs) (Formula.WellTyped.of_agree h hpins ha h₁)
   | _, .tp hl => .tp hl
@@ -320,7 +322,7 @@ theorem length_of_hoistedTypesFrom {P : PolicySet} {k : Nat} {H : List (Attr × 
 /-- The joint set adds, at each action, `A`'s attributes there and then the second lowering's. -/
 theorem targetedAt_join {H₁ H₂ : List (Attr × QualifiedType)}
     (h₁ : A.hoistedTypes? = some H₁)
-    (h₂ : (A.next qs).hoistedTypesFrom? A.leafList.length = some H₂) (uid : EntityUID) :
+    (_h₂ : (A.next qs).hoistedTypesFrom? A.leafList.length = some H₂) (uid : EntityUID) :
     (A.join qs).targetedAt (H₁ ++ H₂) uid =
       A.targetedAt H₁ uid ++ (A.next qs).targetedAt H₂ uid := by
   have hl₁ : H₁.length = A.leafScopes.length := length_of_hoistedTypesFrom (k := 0) h₁

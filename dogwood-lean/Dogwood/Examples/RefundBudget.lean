@@ -156,7 +156,7 @@ theorem sat_pinnedPred (σ : Trace) (e : Event) (vis : Nat → Prop) (he : e.pri
   · rintro ⟨p, hp, ha, hk, ⟨w, hw, hu⟩, ⟨w', hw', hpin⟩⟩
     refine ⟨p, hp, w, ?_, hu⟩
     simp only [settledBy, ha, hk, true_and]
-    rw [if_pos (by rw [hw', ← hpin]), hw]
+    rw [ite_eq_left (by rw [hw', ← hpin]), hw]
   · rintro ⟨p, hp, w, hs, hu⟩
     simp only [settledBy] at hs
     split at hs
@@ -196,8 +196,8 @@ theorem sat_body (σ : Trace) (e : Event) (he : e.principal = some alice)
   simp only [Valuation.bindAll, Valuation.bind]
   constructor
   · rintro ⟨k, hk, _, _, ⟨p, hp, w, hs, hw⟩, ht⟩
-    simp only [if_true, Option.some.injEq] at hw ht
-    simp only [show ("a" = "t") = False from by decide, if_false, Option.some.injEq] at hw
+    simp only [ite_true, Option.some.injEq] at hw ht
+    simp only [show ("a" = "t") = False from by decide, ite_false, Option.some.injEq] at hw
     refine ⟨k, Nat.lt_succ_of_le hk, ?_⟩
     rw [hp]
     simp [hs, hw, ht]
@@ -319,7 +319,8 @@ theorem leafHolds_iff (σ : Trace) (n : Nat) (hn : n < 8) {ts : Int} {amt : Int6
 /-- The policy set is valid. -/
 theorem policySet_valid : policySet.Valid :=
   onePolicy_valid (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel)
+    (by rw [Dogwood.Thm.leafFindings_eq_isSafeB]; decide +kernel)
 
 /-! ## The decisions on the bundle's trace -/
 

@@ -1,0 +1,27 @@
+// Permit a Refund when the user's last Charge, just before the Refund, is
+// more than another Charge by that user in the last hour, that is, when the
+// user was charged more than before. The ordering `a > b` compares two
+// logged amounts: `a` from `previous` and `b` from `formerly`. The rule does
+// not read the refund amount.
+// No rule permits a Charge, so each Charge decides false.
+//
+//   trace_1: Charges 9.5, then 10.25 -> permit. As text, "10.25" sorts
+//            before "9.5", so a text comparison would deny.
+//   trace_2: Charges 10.25, then 9.5 -> deny. As text, "9.5" sorts after
+//            "10.25", so a text comparison would permit.
+//   trace_3: Charges 50.0, then 50.00. The values are equal -> deny. As
+//            text, "50.00" sorts after "50.0", so a text comparison would
+//            permit.
+
+permit (
+    principal,
+    action == Drupe::Action::"Refund",
+    resource
+)
+when temporal {
+    exists (a: decimal). exists (b: decimal). (
+        previous within 1h Drupe::Action::"Charge"::request{ input.user: context.input.user, input.amount: a }
+        && formerly within 1h Drupe::Action::"Charge"::request{ input.user: context.input.user, input.amount: b }
+        && a > b
+    )
+};

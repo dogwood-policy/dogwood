@@ -66,7 +66,7 @@ theorem validate_leafPermit (A : Schema) (id : PolicyID) (a : EntityUID) (attr :
     obtain ⟨tx, htx, hP⟩ := List.forall₂_implies_all_left hF env henv
     simp only [allFalse, List.all_eq_false]
     refine ⟨tx, htx, ?_⟩
-    rw [hP, if_pos hea]
+    rw [hP, ite_eq_left hea]
     decide +kernel
   have hce : checkEntities A (leafPermit id a attr).toExpr = .ok () := by
     simp [checkEntities, leafPermit, Policy.toExpr, PrincipalScope.toExpr, ActionScope.toExpr,

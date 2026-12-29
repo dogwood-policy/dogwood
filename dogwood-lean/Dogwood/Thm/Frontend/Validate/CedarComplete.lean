@@ -308,7 +308,7 @@ theorem typeOfEq_bwd {ty₁ ty₂ ty₁' ty₂' : TypedExpr} {x₁ x₂ : Expr}
     unfold typeOfEq at h ⊢
     simp only at h ⊢
     split at h <;> simp only [ok, Function.comp, Except.ok.injEq, Prod.mk.injEq] at h <;>
-      obtain ⟨rfl, rfl⟩ := h <;> rename_i hp <;> simp only [hp, if_true] <;>
+      obtain ⟨rfl, rfl⟩ := h <;> rename_i hp <;> simp only [hp, ite_true] <;>
       exact ⟨_, _, rfl, rfl, CapRel.nil⟩
   · have hl' : ¬∃ p₁ p₂, renameHoisted tids pids ren x₁ = .lit p₁ ∧
         renameHoisted tids pids ren x₂ = .lit p₂ := by
@@ -346,19 +346,19 @@ theorem typeOfHasTag_bwd {ety : Cedar.Spec.EntityType} {x t : Expr} {c c' : Capa
     obtain ⟨rfl, rfl⟩ := h
     exact ⟨_, ⟨rfl, rfl⟩, CapRel.nil⟩
   · by_cases hin : (x, Key.tag t) ∈ c
-    · rw [if_pos (hmem.mp hin)] at h
-      rw [if_pos hin]
+    · rw [ite_eq_left (hmem.mp hin)] at h
+      rw [ite_eq_left hin]
       simp only [ok, Except.ok.injEq, Prod.mk.injEq] at h ⊢
       obtain ⟨rfl, rfl⟩ := h
       exact ⟨_, ⟨rfl, rfl⟩, CapRel.nil⟩
-    · rw [if_neg (fun h' => hin (hmem.mpr h'))] at h
-      rw [if_neg hin]
+    · rw [ite_eq_right (fun h' => hin (hmem.mpr h'))] at h
+      rw [ite_eq_right hin]
       simp only [ok, Except.ok.injEq, Prod.mk.injEq] at h ⊢
       obtain ⟨rfl, rfl⟩ := h
       exact ⟨_, ⟨rfl, rfl⟩, CapRel.singleton hren hres hx ht⟩
   · split at h
     · rename_i hact
-      rw [if_pos hact]
+      rw [ite_eq_left hact]
       simp only [ok, Except.ok.injEq, Prod.mk.injEq] at h ⊢
       obtain ⟨rfl, rfl⟩ := h
       exact ⟨_, ⟨rfl, rfl⟩, CapRel.nil⟩
@@ -379,7 +379,7 @@ theorem typeOfGetTag_bwd {ety : Cedar.Spec.EntityType} {x t : Expr} {c c' : Capa
   · cases h
   · split at h
     · rename_i hin
-      rw [if_pos (hmem.mpr hin)]
+      rw [ite_eq_left (hmem.mpr hin)]
       simp only [ok, Except.ok.injEq, Prod.mk.injEq] at h ⊢
       obtain ⟨rfl, rfl⟩ := h
       exact ⟨_, ⟨rfl, rfl⟩, CapRel.nil⟩
@@ -465,11 +465,11 @@ theorem hasAttrInRecord_bwd {rty : RecordType} {x : Expr} {a : Attr} {c c' : Cap
   · rename_i qty hfind
     rw [hdec] at h
     by_cases hb : (decide ((x, Key.attr a) ∈ c) || (qty.isRequired && known)) = true
-    · rw [if_pos hb] at h ⊢
+    · rw [ite_eq_left hb] at h ⊢
       simp only [ok, Except.ok.injEq, Prod.mk.injEq] at h ⊢
       obtain ⟨rfl, rfl⟩ := h
       exact ⟨_, ⟨rfl, rfl⟩, CapRel.nil⟩
-    · rw [if_neg hb] at h ⊢
+    · rw [ite_eq_right hb] at h ⊢
       simp only [ok, Except.ok.injEq, Prod.mk.injEq] at h ⊢
       obtain ⟨rfl, rfl⟩ := h
       exact ⟨_, ⟨rfl, rfl⟩, CapRel.singleton hren hres hx rfl⟩
@@ -493,7 +493,7 @@ theorem getAttrInRecord_bwd {ty ty' : CedarType} {rty : RecordType} {x : Expr} {
     exact ⟨_, ⟨rfl, rfl⟩, CapRel.nil⟩
   · split at h
     · rename_i hin
-      rw [if_pos (hmem.mpr hin)]
+      rw [ite_eq_left (hmem.mpr hin)]
       simp only [ok, Except.ok.injEq, Prod.mk.injEq] at h ⊢
       obtain ⟨rfl, rfl⟩ := h
       exact ⟨_, ⟨rfl, rfl⟩, CapRel.nil⟩
@@ -533,7 +533,7 @@ theorem typeOfHasAttr_bwd {ty ty' : TypedExpr} {x : Expr} {a : Attr} {c c' : Cap
         exact ⟨_, _, rfl, rfl, hcc⟩
     · split at h
       · rename_i hact
-        rw [if_pos hact]
+        rw [ite_eq_left hact]
         simp only [ok, Except.ok.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
         exact ⟨_, _, rfl, rfl, CapRel.nil⟩
@@ -783,6 +783,24 @@ theorem typeOfConstructor_unrename {α : Type} {mk : String → Option α} {xs :
   · simp [typeOfConstructor, err] at h
 
 omit hren hres henv in
+/-- `isInRange` (cedar-lean v4.15.0: an address and one or more ranges, `typeOfIsInRange`). -/
+theorem typeOfIsInRange_bwd {tys tys' : List TypedExpr} {xs : List Expr}
+    (h : tys.map TypedExpr.typeOf = tys'.map TypedExpr.typeOf) :
+    ResRelB tids pids ren reserved (typeOfIsInRange tys xs)
+      (typeOfIsInRange tys' (renameHoistedList tids pids ren xs)) := by
+  intro tx c₀ hr
+  unfold typeOfIsInRange at hr ⊢
+  rw [h]
+  split at hr
+  · split at hr
+    · simp only [ok, Except.ok.injEq, Prod.mk.injEq] at hr
+      obtain ⟨rfl, rfl⟩ := hr
+      simp only [*, ite_true]
+      exact ⟨_, _, rfl, rfl, CapRel.nil⟩
+    · cases hr
+  · cases hr
+
+omit hren hres henv in
 theorem typeOfCall_bwd {xfn : Cedar.Spec.ExtFun} {tys tys' : List TypedExpr} {xs : List Expr}
     (h : tys.map TypedExpr.typeOf = tys'.map TypedExpr.typeOf) :
     ResRelB tids pids ren reserved (typeOfCall xfn tys xs)
@@ -792,6 +810,7 @@ theorem typeOfCall_bwd {xfn : Cedar.Spec.ExtFun} {tys tys' : List TypedExpr} {xs
   rw [h]
   split at hr
   all_goals first
+    | exact typeOfIsInRange_bwd h tx c₀ hr
     | (cases hr <;> exact ⟨_, _, rfl, rfl, CapRel.nil⟩)
     | (cases ht : typeOfConstructor _ (renameHoistedList tids pids ren xs) _ with
        | error => rw [ht] at hr; cases hr
@@ -942,7 +961,7 @@ theorem typeOf_unrename : (x : Expr) → renameOk tids pids reserved x = true �
     intro ty c₀ h
     simp only [renameHoisted, typeOf] at h ⊢
     by_cases hctx : isContextC x₁ = true
-    · rw [if_pos hctx] at hx
+    · rw [ite_eq_left hctx] at hx
       have := isContextC_eq hctx
       subst this
       simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at hx
@@ -965,7 +984,7 @@ theorem typeOf_unrename : (x : Expr) → renameOk tids pids reserved x = true �
           (by rw [renameHoisted_var]; exact hr)
         rw [hr']
         exact ⟨_, _, rfl, rfl, hcc⟩
-    · rw [if_neg hctx] at hx
+    · rw [ite_eq_right hctx] at hx
       cases h₁ : typeOf (renameHoisted tids pids ren x₁) c' env₂ with
       | error => rw [h₁] at h; cases h
       | ok p =>
@@ -982,7 +1001,7 @@ theorem typeOf_unrename : (x : Expr) → renameOk tids pids reserved x = true �
     intro ty c₀ h
     simp only [renameHoisted, typeOf] at h ⊢
     by_cases hctx : isContextC x₁ = true
-    · rw [if_pos hctx] at hx
+    · rw [ite_eq_left hctx] at hx
       have := isContextC_eq hctx
       subst this
       simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at hx
@@ -999,7 +1018,7 @@ theorem typeOf_unrename : (x : Expr) → renameOk tids pids reserved x = true �
         simp only [Except.bind_ok, ok, Except.ok.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
         have hnra : noReserved tids pids reserved (.getAttr (.var .context) a) = true := by
-          simp [noReserved, isContextC, isContextProvidersC, hnt, hnr]
+          simp [noReserved, isContextC, isContextProvidersC, hnr]
         have hpa : isContextProvidersC (.getAttr (.var .context) a) = false := by
           simp [isContextProvidersC, hnp]
         have hga : renameHoisted tids pids ren (.getAttr (.var .context) a) =
@@ -1017,7 +1036,7 @@ theorem typeOf_unrename : (x : Expr) → renameOk tids pids reserved x = true �
         rw [h₁']
         simp only [Except.bind_ok, ok]
         exact ⟨_, _, rfl, rfl, hcr⟩
-    · rw [if_neg hctx, Bool.and_eq_true] at hx
+    · rw [ite_eq_right hctx, Bool.and_eq_true] at hx
       obtain ⟨-, hx⟩ := hx
       have hcx : isContextC x₁ = false := by simpa using hctx
       have hpx : isContextProvidersC x₁ = false := by
@@ -1057,8 +1076,8 @@ theorem typeOf_unrename : (x : Expr) → renameOk tids pids reserved x = true �
       have hA' := hA
       simp only [Bool.and_eq_true, List.contains_iff_mem] at hA'
       have hx₁ := isContextC_eq hA'.1
-      simp only [renBase, renAttr, if_pos hA] at h
-      simp only [graftOk, if_pos hA] at hg
+      simp only [renBase, renAttr, ite_eq_left hA] at h
+      simp only [graftOk, ite_eq_left hA] at hg
       subst hx₁
       obtain ⟨t, ht⟩ := declaredRequired_iff.mp hg
       obtain ⟨q, hq, hqt, rfl⟩ := typeOf_getAttr_context h
@@ -1073,8 +1092,8 @@ theorem typeOf_unrename : (x : Expr) → renameOk tids pids reserved x = true �
         simp only [Bool.and_eq_true, List.contains_iff_mem] at hB'
         have hx₁ := isContextProvidersC_eq hB'.1
         have ha : a ∈ pids := by simpa using hB'.2
-        simp only [renBase, renAttr, if_neg hA, if_pos hB] at h
-        simp only [graftOk, if_neg hA, if_pos hB] at hg
+        simp only [renBase, renAttr, ite_eq_right hA, ite_eq_left hB] at h
+        simp only [graftOk, ite_eq_right hA, ite_eq_left hB] at hg
         subst hx₁
         obtain ⟨R, t, hR, ht⟩ := declaredProvider_iff.mp hg
         obtain ⟨q, hq, hqt, rfl⟩ := typeOf_getAttr_context h
@@ -1087,11 +1106,11 @@ theorem typeOf_unrename : (x : Expr) → renameOk tids pids reserved x = true �
         simp only [TypedExpr.typeOf]
         rw [getAttrInRecord_required ht]
         exact ⟨_, _, rfl, hqt.symm, CapRel.nil⟩
-      · simp only [renBase, renAttr, if_neg hA, if_neg hB] at h
-        simp only [graftOk, if_neg hA, if_neg hB] at hg
+      · simp only [renBase, renAttr, ite_eq_right hA, ite_eq_right hB] at h
+        simp only [graftOk, ite_eq_right hA, ite_eq_right hB] at hg
         simp only [renameOk] at hx
         by_cases hctx : isContextC x₁ = true
-        · rw [if_pos hctx] at hx
+        · rw [ite_eq_left hctx] at hx
           have hx₁ := isContextC_eq hctx
           subst hx₁
           have hnt : tids.contains a = false := by simpa [isContextC] using hA
@@ -1116,10 +1135,10 @@ theorem typeOf_unrename : (x : Expr) → renameOk tids pids reserved x = true �
               (x := .var .context) rfl hc t cc' (by rw [renameHoisted_var]; exact hr₁)
             rw [hr']
             exact ⟨_, _, rfl, rfl, hcc⟩
-        · rw [if_neg hctx] at hx
+        · rw [ite_eq_right hctx] at hx
           have hB'' : (isContextProvidersC x₁ && pids.contains a) = false := by simpa using hB
           rw [hB''] at hx
-          simp only [Bool.false_eq_true, if_false] at hx
+          simp only [Bool.false_eq_true, ite_false] at hx
           simp only [typeOf] at h ⊢
           cases h₁ : typeOf (renameHoisted tids pids ren x₁) c' env₂ with
           | error => rw [h₁] at h; cases h
@@ -1491,7 +1510,7 @@ theorem typesFF_is {env : TypeEnv} {x : Expr} {ety ety' : Cedar.Spec.EntityType}
     rw [h₁] at h
     simp only [Except.bind_ok] at h
     unfold typeOfUnaryApp at h
-    simp only [hx _ _ _ h₁, hne, if_false, ok, Function.comp, Except.ok.injEq,
+    simp only [hx _ _ _ h₁, hne, ite_false, ok, Function.comp, Except.ok.injEq,
       Prod.mk.injEq] at h
     rw [← h.1]
     rfl
@@ -1535,7 +1554,7 @@ theorem typesFF_eq_lit {env : TypeEnv} {p₁ p₂ : Prim} (hne : p₁ ≠ p₂) 
     | ok q =>
       obtain ⟨ty₂, c₂⟩ := q
       rw [h₁, h₂] at h
-      simp only [Except.bind_ok, typeOfBinaryApp, typeOfEq, beq_iff_eq, hne, if_false, ok,
+      simp only [Except.bind_ok, typeOfBinaryApp, typeOfEq, beq_iff_eq, hne, ite_false, ok,
         Function.comp, Except.ok.injEq, Prod.mk.injEq] at h
       rw [← h.1]
       rfl
@@ -1595,7 +1614,7 @@ theorem descendentOf_eq_false {S : Schema} {env : TypeEnv} (hets : env.ets = S.e
   simp only [Bool.or_eq_false_iff, beq_eq_false_iff_ne, ne_eq] at h
   obtain ⟨⟨hne, hanc⟩, hmd⟩ := h
   unfold TypeEnv.descendentOf
-  rw [if_neg hne, hets, hacts]
+  rw [ite_eq_right hne, hets, hacts]
   split
   · rename_i entry hfind
     simp only [hfind] at hanc
@@ -1678,7 +1697,7 @@ theorem typesFF_actionScope {S : Schema} {env : TypeEnv} (hacts : env.acts = S.a
     exact typesFF_mem_set typesAs_uid (fun _ _ _ h => typesAs_set h) (fun e₂ => by
       unfold typeOfInₛ
       rw [actionUID?_lit hact', entityUIDs?_lits]
-      simp only [hacts, hs, Bool.false_eq_true, if_false])
+      simp only [hacts, hs, Bool.false_eq_true, ite_false])
 
 
 /-- A principal, action or resource scope the rule's scope does not admit types as `false`, and
@@ -1832,7 +1851,7 @@ theorem typecheckPolicy_unrename {S : Schema} (hets : env₁.ets = S.ets) (hacts
     simp only [hty]
     split at h
     · rename_i hsub
-      rw [if_pos hsub]
+      rw [ite_eq_left hsub]
       simp only [Except.ok.injEq] at h
       subst h
       exact ⟨t, rfl, hty⟩
@@ -1885,7 +1904,7 @@ theorem checkEntities_unrename : (x : Expr) →
     | is ety =>
       simp only [checkEntities, hets, htype] at h ⊢
       split at h
-      · rw [if_pos (by assumption)]; exact checkEntities_unrename e h
+      · rw [ite_eq_left (by assumption)]; exact checkEntities_unrename e h
       · cases h
     | _ => simp only [checkEntities] at h ⊢; exact checkEntities_unrename e h
   | .ite a b c, h => by

@@ -1565,6 +1565,7 @@ theorem Formula.WellTyped.rename {Γ : Bindings} {φ : Formula} :
   | .eq hop hl hr hc => .eq hop (Term.Typed.rename hl) (Term.Typed.rename hr)
       (eqCompatible_rename hc)
   | .ord hop hl hr => .ord hop (Term.Typed.rename hl) (Term.Typed.rename hr)
+  | .ordDecimal hop hl hr => .ordDecimal hop (Term.Typed.rename hl) (Term.Typed.rename hr)
   | .exist (x := x) (b := b) hs h => .exist (b := (ρ b.1, b.2))
       (by rw [binder_sort?_rename hres, hs]; rfl) (Formula.WellTyped.rename h)
   | .tp (x := x) h => .tp (by rw [lookup_rename hinj]; exact h)

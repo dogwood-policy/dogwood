@@ -1,0 +1,27 @@
+// Permit a Refund when the same user made at least two Charges of more than
+// 10.25 in the last hour. The ordering is in the body of a `count`, which
+// counts one row for each such Charge. The rule does not read the refund
+// amount.
+// No rule permits a Charge, so each Charge decides false.
+//
+//   trace_1: Charges 9.5, 10.5, 12.0. Two are more than 10.25 -> permit.
+//   trace_2: Charges 9.5, 9.75, 12.0. Only 12.0 is more than 10.25 -> deny.
+//            As text, all three sort after "10.25", so a text comparison
+//            would permit.
+//   trace_3: Charges 10.25, 10.250, 10.2501. The first two equal 10.25, so
+//            only 10.2501 is more -> deny. As text, "10.250" and "10.2501"
+//            sort after "10.25", so a text comparison would permit.
+
+permit (
+    principal,
+    action == Drupe::Action::"Refund",
+    resource
+)
+when temporal {
+    (count for (c: decimal), (t: Timepoint). where (
+        formerly within 1h (
+            Drupe::Action::"Charge"::request{ input.user: context.input.user, input.amount: c }
+            && c > decimal("10.25") && tp(t)
+        )
+    )) >= 2
+};

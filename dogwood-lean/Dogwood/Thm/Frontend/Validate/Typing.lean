@@ -129,7 +129,7 @@ theorem pathType?_of_descend {present guarded : Path → Bool} {h : Attr} :
         · rw [hr, Bool.false_or] at hok
           exact hpg [s] (by cases pre <;> simp_all) hok
         · rfl
-      simp only [pathType?, hq, hreq, if_true]
+      simp only [pathType?, hq, hreq, ite_true]
       cases rest with
       | nil => simp only [descend] at hd; cases hd; rfl
       | cons s' rest' =>
@@ -160,7 +160,7 @@ theorem pathType?_of_required {present : Path → Bool} :
     simp only [requiredPathType?] at h
     split at h
     · rename_i rty hf
-      simp only [pathType?, hf, Cedar.Validation.Qualified.isRequired, Bool.true_or, if_true,
+      simp only [pathType?, hf, Cedar.Validation.Qualified.isRequired, Bool.true_or, ite_true,
         Cedar.Validation.Qualified.getType]
       exact pathType?_of_required (s' :: rest) rty (pre ++ [seg]) ty h
     · cases h
@@ -401,21 +401,21 @@ theorem FOk.exist {x : Binder} {φ : Formula} (h : FOk C e decl Γ sc (.exist x 
   have hd : binderTypeDeclared C.schema x.ty = true := by
     by_contra hd; simp [hd] at hV
   have hbt : bindersTyped C.schema [x] = true := by simp [bindersTyped, hd]
-  rw [if_pos hbt] at hV
-  simp only [typesF, if_pos hbt] at hT
+  rw [ite_eq_left hbt] at hV
+  simp only [typesF, ite_eq_left hbt] at hT
   simp only [noReservedF, Bool.and_eq_true, Bool.not_eq_true'] at h1
   refine ⟨hd, h1.1, hn, fun n hn' => hN n (List.mem_cons_of_mem _ hn'), hT, hV.2, h1.2, h2, h3, h4,
     fun y hy => ?_, fun y => ?_⟩
   · rw [lookup_cons]
     by_cases hxy : x.name = y
     · simp [hxy]
-    · rw [if_neg hxy]
+    · rw [ite_eq_right hxy]
       exact hc y (by simp [Formula.fv, hy, Ne.symm hxy])
   · rw [lookup_cons, List.find?_cons]
     by_cases hxy : x.name = y
     · simp [hxy]
     · have : (x.name == y) = false := by simpa using hxy
-      rw [this, if_neg hxy]
+      rw [this, ite_eq_right hxy]
       exact hs y
 
 theorem wildcardAt_cmp {op : CmpOp} {l r : Term} (h : wildcardAt (.cmp op l r) = []) :
@@ -437,7 +437,7 @@ theorem FOk.cmp {op : CmpOp} {l r : Term} (h : FOk C e decl Γ sc (.cmp op l r))
   simp only [validityF, validityAt, eraseDups_eq_nil_iff, List.append_eq_nil_iff,
     List.flatMap_append, List.flatMap_eq_nil_iff, and_assoc] at hV
   obtain ⟨hol, hor, hfl, hfr, hbl, hbr, hvl, hvr⟩ := hV
-  simp only [typesF, eraseDups_eq_nil_iff, List.append_eq_nil_iff, Option.toList_eq_nil_iff,
+  simp only [typesF, eraseDups_eq_nil_iff, List.append_eq_nil_iff,
     and_assoc] at hT
   obtain ⟨hal, har, hcp, htl, htr⟩ := hT
   simp only [eventNamesF, Option.or_eq_none_iff, noReservedF, wellPlacedF, summandsOwnF,
@@ -565,8 +565,8 @@ theorem TOk.count {dom : List Binder} {body : Formula} (h : TOk C e decl Γ sc (
   have hbt : bindersTyped C.schema dom = true := by
     simp only [bindersTyped, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq]
     exact ⟨hdecl, hnd⟩
-  simp only [typesT, typesA, if_pos hbt] at hT
-  simp only [validityT, validityA, if_pos hbt] at hV
+  simp only [typesT, typesA, ite_eq_left hbt] at hT
+  simp only [validityT, validityA, ite_eq_left hbt] at hV
   simp only [eventNamesT, eventNamesA, nodesT, nodesA, noReservedT, wellPlacedT, summandsOwnT,
     noEmptyContextT, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', Term.fv,
     Aggregate.fv] at hn hN h1 h2 h3 h4 hc
@@ -597,8 +597,8 @@ theorem TOk.sum {s : VarName} {dom : List Binder} {body : Formula}
     have := (hA (.agg (.sum s dom body)) (by simp [termAtoms])).1
     simp only [termChecks, List.append_eq_nil_iff] at this
     exact this.2
-  simp only [typesT, typesA, if_pos hbt] at hT
-  simp only [validityT, validityA, if_pos hbt] at hV
+  simp only [typesT, typesA, ite_eq_left hbt] at hT
+  simp only [validityT, validityA, ite_eq_left hbt] at hV
   simp only [eventNamesT, eventNamesA, nodesT, nodesA, noReservedT, wellPlacedT, summandsOwnT,
     noEmptyContextT, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', Term.fv,
     Aggregate.fv] at hn hN h1 h2 h3 h4 hc
@@ -657,7 +657,7 @@ theorem resolveOne_of_resolveScopePath {S : Schema} {entry : ActionSchemaEntry} 
   | ok ty => exact ⟨ty, hattrs, rfl⟩
   | error f =>
     exfalso
-    simp only [resolveScopePath, hne, hany, Bool.false_eq_true, if_false] at h
+    simp only [resolveScopePath, hne, hany, Bool.false_eq_true, ite_false] at h
     generalize hfail : (List.filterMap _ _).mergeSort _ = failed at h
     have hmem : (nameText ety, f) ∈ failed := by
       rw [← hfail]
@@ -727,7 +727,7 @@ theorem simple_wt (hs : Setting C C' e) {Γ Γp : Bindings} (t : Term) (hsimple 
           · rfl
           · rw [hh] at hres; simp at hres
         rw [hh] at hres
-        simp only [Bool.false_eq_true, if_false] at hres
+        simp only [Bool.false_eq_true, ite_false] at hres
         have hdesc : descend (.record e.entry.context) (h :: rest) = .resolved ty := by
           simp only [descend]; split at hres <;> simp_all
         have hu : unguardedOptional (fun q => decide (Guard.context q ∈ C.facts)) e.entry.context
@@ -777,7 +777,7 @@ theorem simple_wt (hs : Setting C C' e) {Γ Γp : Bindings} (t : Term) (hsimple 
         · rename_i q hq; rw [hq]; exact resolveOne_go_eq _ _ _ hro
       have hunp : unguardedOptional (fun q => decide (Guard.scope r q ∈ C.facts)) attrs [] (a :: p') =
           none := by
-        simp only [optionalAt, List.isEmpty_cons, Bool.false_eq_true, if_false,
+        simp only [optionalAt, List.isEmpty_cons, Bool.false_eq_true, ite_false,
           List.flatMap_eq_nil_iff, List.filterMap_eq_nil_iff] at hopt
         have := hopt _ hs.act _ (hs.admitted r)
         rw [hattrs] at this
@@ -871,7 +871,7 @@ theorem pin_scope (hs : Setting C C' e) (r : Dogwood.Spec.ScopeRoot) (tail : Pat
   have hv := hs.view
   have hadm := hs.admitted r
   by_cases hte : tail.isEmpty = true
-  · rw [if_pos hte] at hsorts
+  · rw [ite_eq_left hte] at hsorts
     cases hsorts
     have ht : tail = [] := List.isEmpty_iff.mp hte
     subst ht
@@ -881,7 +881,7 @@ theorem pin_scope (hs : Setting C C' e) (r : Dogwood.Spec.ScopeRoot) (tail : Pat
       simp only [TypingCtx.scopeType] at this ⊢
       cases r <;> simp_all
     · exact List.mem_map.mpr ⟨_, hadm, rfl⟩
-  · rw [if_neg hte] at hsorts
+  · rw [ite_eq_right hte] at hsorts
     have htne : tail ≠ [] := fun h => hte (by simp [h])
     obtain ⟨τ, hτ, hf⟩ := option_mapM_mem hsorts _ hadm
     obtain ⟨attrs, hattrs⟩ := hs.declaredAdmitted hadm
@@ -951,8 +951,8 @@ theorem pinsTyped_of (hs : Setting C C' e) {a : EntityUID} {k : String} {ev : De
       | cons head tl =>
         simp only at hsorts
         by_cases hh : isHoistedName head = true
-        · rw [if_pos hh] at hsorts; cases hsorts
-        · rw [if_neg hh] at hsorts
+        · rw [ite_eq_left hh] at hsorts; cases hsorts
+        · rw [ite_eq_right hh] at hsorts
           simp only [Option.map_eq_some_iff] at hsorts
           obtain ⟨t, ht, rfl⟩ := hsorts
           refine ⟨fd, .cedar t, hfd, ?_, (acceptsB_iff _ _).mp (hacc _ (by simp))⟩
@@ -1041,7 +1041,7 @@ theorem predArg_spliced {S : Schema} {d : DerivedEventSchema} {Γp : Bindings} {
   | none =>
   rw [hu] at this
   dsimp only at this
-  simp only [hsp, if_true, hst, hgot] at this
+  simp only [hsp, ite_true, hst, hgot] at this
   split at this
   · simpa using (by assumption : (got == TType.cedar expected) = true)
   · cases this
@@ -1063,7 +1063,7 @@ theorem predArg_other {S : Schema} {d : DerivedEventSchema} {Γp : Bindings} {a 
   | none =>
   rw [hu] at this
   dsimp only at this
-  simp only [hnsp, Bool.false_eq_true, if_false, hev, Option.bind_some, hft, hgot] at this
+  simp only [hnsp, Bool.false_eq_true, ite_false, hev, Option.bind_some, hft, hgot] at this
   cases t with
   | var x => exact absurd rfl (hnv x)
   | wildcard => exact absurd rfl hnw
@@ -1135,7 +1135,7 @@ theorem pred_wt (hs : Setting C C' e) {Γ : Bindings} {sc : List Binder} {a : En
       cases hsp : isSpliced p
       · simp only [bindingFieldsAt, hev, List.filterMap_eq_nil_iff] at hbind
         have hb1 := hbind _ hpt
-        simp only [hsp, Bool.false_eq_true, if_false, hft] at hb1
+        simp only [hsp, Bool.false_eq_true, ite_false, hft] at hb1
         have hsx := hsc x
         rw [hτ] at hsx
         obtain ⟨b, hb, hbτ⟩ := Option.map_eq_some_iff.mp hsx
@@ -1204,7 +1204,7 @@ theorem domainSorts_of (hs : Setting C C' e) {dom : List Binder}
     (hres : ∀ b ∈ dom, reservedBinderNames.contains b.name = false) :
     domainSorts? C'.env.ets dom = some (binderBindings dom) := by
   simp only [bindersTyped, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hbt
-  simp only [domainSorts?, if_pos hbt.2]
+  simp only [domainSorts?, ite_eq_left hbt.2]
   exact mapM_eq_some_map fun b hb => binder_sort hs (hbt.1 b hb) (hres b hb)
 
 theorem arith_int {S : Schema} {Γp : Bindings} {t : Term} {τ : TType}
@@ -1283,13 +1283,15 @@ theorem formula_wt (hs : Setting C C' e) : (ψ : Formula) → (Γ : Bindings) �
     obtain ⟨τ₂, h2s, h2t⟩ := term_wt hs r Γ sc hr
     simp only [comparisonProblem, h1s, h2s] at hcp
     by_cases hord : op.isOrder = true
-    · rw [if_pos hord] at hcp
-      by_cases hint : (τ₁ == .cedar .int && τ₂ == .cedar .int) = true
-      · simp only [Bool.and_eq_true, beq_iff_eq] at hint
-        obtain ⟨rfl, rfl⟩ := hint
-        exact .ord ((isOrder_iff op).mp hord) h1t h2t
-      · rw [if_neg hint] at hcp; cases hcp
-    · rw [if_neg hord] at hcp
+    · rw [ite_eq_left hord] at hcp
+      by_cases hint :
+          ((τ₁ == .cedar .int || τ₁ == .cedar (.ext .decimal)) && τ₁ == τ₂) = true
+      · simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at hint
+        obtain ⟨rfl | rfl, rfl⟩ := hint
+        · exact .ord ((isOrder_iff op).mp hord) h1t h2t
+        · exact .ordDecimal ((isOrder_iff op).mp hord) h1t h2t
+      · rw [ite_eq_right hint] at hcp; split at hcp <;> cases hcp
+    · rw [ite_eq_right hord] at hcp
       have hc : Dogwood.Eval.eqCompatibleB l r τ₁ τ₂ = true := by
         revert hcp
         unfold Dogwood.Eval.eqCompatibleB

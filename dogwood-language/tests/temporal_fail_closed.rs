@@ -261,7 +261,10 @@ when temporal {
     let service = ServiceSchema::defaults();
     let policy_schema = PolicySchema::from_cedarschema_str(SCHEMA).expect("action schema builds");
     let result = LoweredPolicySet::from_str(policy, &service, &policy_schema);
-    let msg = format!("{}", result.err().expect("a stray `?p` must be a lowering error"));
+    let msg = format!(
+        "{}",
+        result.expect_err("a stray `?p` must be a lowering error")
+    );
     assert!(
         msg.contains("stray macro parameter reference `?p` in a comparison-operand position"),
         "the error should name the comparison-operand position, got: {msg}"

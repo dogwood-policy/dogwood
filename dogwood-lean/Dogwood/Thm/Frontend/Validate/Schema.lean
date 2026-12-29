@@ -408,14 +408,14 @@ theorem noEnumAncestor_of_enumAncestors {S : Schema} (h : enumAncestors S = []) 
           have hc : se.ancestors.contains anc = true :=
             Cedar.Data.Set.contains_prop_bool_equiv.mpr hanc
           simp only
-          rw [if_pos hc]
+          rw [ite_eq_left hc]
         have hmem : (anc, descendantsOf S anc) ∈ enumAncestors S := by
           unfold enumAncestors
           apply List.mem_mergeSort.mpr
           apply List.mem_filterMap.mpr
           refine ⟨(anc, .enum es), Map.find?_mem_toList hf, ?_⟩
           simp only
-          rw [if_neg]
+          rw [ite_eq_right]
           intro hemp
           rw [List.isEmpty_iff] at hemp
           rw [hemp] at hd

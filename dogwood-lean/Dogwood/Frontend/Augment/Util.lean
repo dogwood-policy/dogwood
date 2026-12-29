@@ -6,8 +6,8 @@ import Dogwood.Frontend.Escape
 
 What the crate takes from Cedar and the Rust standard library to edit a schema fragment, in the
 small: Cedar's identifiers and names (`Id`, `Name::from_normalized_str`), `str::rsplit_once`,
-`str::escape_debug` (Cedar's `Eid::escaped`, which the crate's messages use for action ids),
-and `BTreeMap` insertion, on the association lists, in key order, of `CedarSchema`.
+the crate's `escape::escape_debug` (which its messages use for action ids), and `BTreeMap`
+insertion, on the association lists, in key order, of `CedarSchema`.
 -/
 
 namespace Dogwood.Frontend.Augment
@@ -60,7 +60,7 @@ def qualify : Option String → String → String
   | none, id => id
   | some ns, id => ns ++ "::" ++ id
 
-/-- An action id as the crate's messages print it (`Eid::escaped`, Rust `str::escape_debug`). -/
+/-- An action id as the crate's messages print it (`escape::escape_debug`). -/
 def escapedActionId (id : String) : String := Escape.strEscapeDebug id
 
 /-! ## Maps in key order -/
@@ -93,6 +93,26 @@ def nsKey (nsName : String) : Except String (Option String) :=
   if nsName.isEmpty then .ok none
   else if isName nsName then .ok (some nsName)
   else .error s!"bad namespace `{nsName}`: not a valid Cedar name"
+
+/-- The key `nsKey` gives a valid name: the root namespace for `""`, the name otherwise. -/
+theorem nsKey_eq_ok {a : String} {k : Option String} (h : nsKey a = .ok k) :
+    k = if a.isEmpty then none else some a := by
+  unfold nsKey at h
+  by_cases he : a.isEmpty = true
+  · simp only [he, ↓reduceIte, Except.ok.injEq] at h ⊢; exact h.symm
+  · simp only [he, Bool.false_eq_true, ↓reduceIte] at h ⊢
+    by_cases hn : isName a = true
+    · simp only [hn, ↓reduceIte, Except.ok.injEq] at h; exact h.symm
+    · simp only [hn, Bool.false_eq_true, ↓reduceIte] at h; cases h
+
+/-- Distinct names have distinct keys. -/
+theorem nsKey_inj {a b : String} {k : Option String} (ha : nsKey a = .ok k)
+    (hb : nsKey b = .ok k) : a = b := by
+  have h := (nsKey_eq_ok ha).symm.trans (nsKey_eq_ok hb)
+  by_cases hae : a.isEmpty = true <;> by_cases hbe : b.isEmpty = true <;>
+    simp only [hae, hbe, ↓reduceIte, Bool.false_eq_true, reduceCtorEq, Option.some.injEq] at h
+  · simp only [String.isEmpty_iff] at hae hbe; rw [hae, hbe]
+  · exact h
 
 /-- The namespace `k` of the fragment. -/
 def getNs (f : Fragment) (k : Option String) : Option NamespaceDef := f.lookup k

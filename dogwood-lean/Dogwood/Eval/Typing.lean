@@ -241,7 +241,8 @@ def Formula.check (C : TypingCtx) (Γ : Bindings) : Formula → List Finding
     match Term.check? C Γ l, Term.check? C Γ r with
     | .ok τ₁, .ok τ₂ =>
       if op.isOrder then
-        if τ₁ == .cedar .int && τ₂ == .cedar .int then []
+        if (τ₁ == .cedar .int && τ₂ == .cedar .int) ||
+            (τ₁ == .cedar (.ext .decimal) && τ₂ == .cedar (.ext .decimal)) then []
         else if τ₁ == .timepoint || τ₂ == .timepoint then [.timepoint]
         else [.operand]
       else if eqCompatibleB l r τ₁ τ₂ then []

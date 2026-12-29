@@ -1,0 +1,26 @@
+// Permit every Charge and Refund, but forbid a Refund of more than the amount
+// `c` of a Charge the same user made in the last hour. The ordering is in a
+// `forbid` rule. Each trace has one Charge, which the first rule permits.
+//
+//   trace_1: Charge 10.25, Refund 9.5 -> permit. As text, "9.5" sorts after
+//            "10.25", so a text comparison would forbid.
+//   trace_2: Charge 9.5, Refund 10.25 -> deny, by the forbid rule.
+//   trace_3: Charge 50.00, Refund 50.0. The values are equal -> permit.
+
+permit (
+    principal,
+    action in [Drupe::Action::"Charge", Drupe::Action::"Refund"],
+    resource
+);
+
+forbid (
+    principal,
+    action == Drupe::Action::"Refund",
+    resource
+)
+when temporal {
+    exists (c: decimal). (
+        formerly within 1h Drupe::Action::"Charge"::request{ input.user: context.input.user, input.amount: c }
+        && context.input.amount > c
+    )
+};

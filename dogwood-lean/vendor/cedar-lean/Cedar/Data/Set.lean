@@ -19,7 +19,6 @@ module
 public import Cedar.Data.List
 import Batteries.Data.List.Basic
 import Batteries.Data.List.Lemmas
-public import Lean.Data.Json.FromToJson.Basic
 
 /-!
 # Canonical list-based sets
@@ -36,7 +35,7 @@ namespace Cedar.Data
 
 public inductive Set (α : Type u) where
 | mk (l : List α)
-deriving Repr, DecidableEq, Inhabited, Lean.ToJson
+deriving Repr, DecidableEq, Inhabited
 
 namespace Set
 
@@ -80,7 +79,7 @@ public def intersect {α} [DecidableEq α] (s₁ s₂ : Set α) : Set α :=
 
 /-- s₁ ∪ s₂ -/
 public def union {α} [LT α] [DecidableLT α] (s₁ s₂ : Set α) : Set α :=
-  make (s₁.elts ++ s₂.elts)           -- enforce well-formedness
+  Set.mk (s₁.elts.mergeCanonical s₂.elts) -- well-formed if s₁ and s₂ are
 
 public instance [LT α] [DecidableLT α] : HAppend (Set α) (Set α) (Set α) where
   hAppend := Set.union

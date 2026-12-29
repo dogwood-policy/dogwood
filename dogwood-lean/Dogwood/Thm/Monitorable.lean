@@ -359,11 +359,11 @@ theorem rr_sound : (φ : Formula) → φ.Safe (fun _ => True) → (R : VarName �
     obtain ⟨w', hs'⟩ := hsat
     have hseed' : SeedOk (fun z => z ≠ y.name ∧ R z) X (v.bind y.name w') := by
       intro z hz w hw
-      simp only [Valuation.bind, hz.1, if_false] at hw
+      simp only [Valuation.bind, hz.1, ite_false] at hw
       exact hseed z hz.2 w hw
     have hsafe : φ.Safe (fun _ => True) := Formula.safe_mono φ (fun _ _ => trivial) hs.2
     rcases rr_sound φ hsafe _ X _ hseed' j hj hs' x hx with ⟨w, hw, hm⟩ | hR
-    · simp only [Valuation.bind, hne, if_false] at hw
+    · simp only [Valuation.bind, hne, ite_false] at hw
       exact .inl ⟨w, hw, hm⟩
     · exact .inr hR.2
   | .tp y, _, R, X, v, _, j, hj, hsat, x, hx => by
@@ -532,11 +532,11 @@ theorem sat_exist_iff {x : Binder} {φ : Formula} {R : VarName → Prop}
         simp [Formula.fv, hy, hyx]
     have hseed : SeedOk R₀ ((Formula.exist x φ).fv.filterMap v) (v.bind x.name w) := by
       intro z hz u hu
-      simp only [Valuation.bind, hz.1, if_false] at hu
+      simp only [Valuation.bind, hz.1, ite_false] at hu
       exact List.mem_filterMap.mpr ⟨z, hz.2, hu⟩
     have hsafe : φ.Safe (fun _ => True) := Formula.safe_mono φ (fun _ _ => trivial) hs.2
     rcases rr_sound ι rate σ e vis J φ hsafe R₀ _ _ hseed j hj hsat x.name hr with ⟨w', hw', hm⟩ | hR
-    · simp only [Valuation.bind, if_true, Option.some.injEq] at hw'
+    · simp only [Valuation.bind, ite_true, Option.some.injEq] at hw'
       exact ⟨w, hw' ▸ hm, hsat⟩
     · exact absurd rfl hR.1
   · rintro ⟨w, _, hs⟩

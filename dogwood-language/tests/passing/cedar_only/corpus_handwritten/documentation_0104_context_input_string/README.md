@@ -26,8 +26,10 @@ permit(
 
 String literals in Cedar bodies are double-quoted. Strings
 support `==` and `!=` (and `like` for globs); they don't have an
-ordering. For ordered comparisons you need an integer field —
-see a later case using `context.input.shares`.
+ordering. For an ordered comparison, use a `Long`, `decimal`
+(with the decimal methods, such as `.lessThan(…)`), or
+`datetime` field. A later case orders `context.input.shares`, a
+`Long`.
 
 Because the rule's scope already restricts to `GetStockInfo`,
 the validator knows the exact shape of `context.input` and will

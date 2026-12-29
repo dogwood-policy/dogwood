@@ -54,7 +54,7 @@ theorem bindAll_congr {xs : List VarName} {ws : List TVal} (hlen : ws.length = x
       · right
         by_cases hyx : y = x
         · simp [Valuation.bind, hyx]
-        · simp only [Valuation.bind, hyx, if_false]
+        · simp only [Valuation.bind, hyx, ite_false]
           rcases hy with hy | hy
           · rcases List.mem_cons.mp hy with h | h
             · exact absurd h hyx
@@ -106,7 +106,7 @@ theorem sat_congr_val : (φ : Formula) → ∀ (v v' : Valuation) (j : Nat), (�
     refine exists_congr fun w => sat_congr_val φ _ _ j fun y hy => ?_
     by_cases hyx : y = x.name
     · simp [Valuation.bind, hyx]
-    · simp only [Valuation.bind, hyx, if_false]
+    · simp only [Valuation.bind, hyx, ite_false]
       exact h y (by simp [Formula.fv, hy, hyx])
   | .tp x, v, v', j, h => by
     simp only [Formula.fv, List.mem_singleton, forall_eq] at h

@@ -1,9 +1,11 @@
 # sell_small_proceeds_decimal_method
 
-Decimal `.lessThan(...)` method call — how decimals are ordered. Cedar decimals
-are **not** comparable with `<` / `<=` (those do not type-check on `decimal`);
-you must use the decimal comparison methods (`lessThan`, `lessThanOrEqual`,
-`greaterThan`, `greaterThanOrEqual`).
+Decimal `.lessThan(...)` method call, which is how a Cedar expression orders
+decimals. In a Cedar expression, `<`, `<=`, `>` and `>=` do not type-check on
+`decimal`, so use the decimal comparison methods (`lessThan`,
+`lessThanOrEqual`, `greaterThan`, `greaterThanOrEqual`). Inside
+`temporal { … }`, `<`, `<=`, `>` and `>=` order two decimals (see
+[Comparisons](../../guide/04-temporal-expressions.md#comparisons)).
 
 Here the policy permits `SellShares` only when the (optional) output's
 `proceeds` is below `decimal("0.5")`. Because `output` is an optional context

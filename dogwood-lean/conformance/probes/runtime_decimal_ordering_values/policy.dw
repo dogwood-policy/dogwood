@@ -1,0 +1,12 @@
+// A `Read` is allowed when its `decimal` amount is at most the limit that a `Login` response
+// logged for the same user. The pairs cover negative values, the two ends of the `decimal` range,
+// `-0.0` against `0.0`, and two spellings of one value, `7.5` and `007.50`. Both order the two
+// decimals by value: they deny the `Read`s of `neg_above`, `max_min` and `step`, and allow the
+// others.
+permit (principal, action == Drupe::Action::"Read", resource)
+when temporal {
+    exists (m: decimal). (
+        formerly within 1h Drupe::Action::"Login"::response{ input.user: context.input.user, input.limit: m }
+        && context.input.amount <= m
+    )
+};

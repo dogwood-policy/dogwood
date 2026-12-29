@@ -96,12 +96,41 @@ def entryFacts (b : Base) (e : Entry) : Result EntryFacts := do
            annotations := e.input.expanded.policies.map (·.annotations)
            reads := Cedarify.contextReads e.input.expanded }
 
+/-- The index of each entry's first rule in the merged set, from the entries' rule counts. -/
+def entryStarts (counts : List Nat) : List Nat :=
+  (List.range counts.length).map fun k => (counts.take k).sum
+
+/-- `entryStarts` from `acc` on, after `out`: the running sums, pushed onto `out` (a tail call,
+so the stack does not grow with the number of entries). -/
+def entryStartsGo : Nat → Array Nat → List Nat → Array Nat
+  | _, out, [] => out
+  | acc, out, c :: cs => entryStartsGo (acc + c) (out.push acc) cs
+
+/-- `entryStarts`, in time linear in the number of entries (`entryStarts` sums each prefix
+anew). `entryStarts_eq_impl` proves the two equal; its `csimp` attribute makes the compiled code
+run this one. -/
+def entryStartsImpl (counts : List Nat) : List Nat := (entryStartsGo 0 #[] counts).toList
+
+theorem entryStartsGo_eq : (acc : Nat) → (out : Array Nat) → (counts : List Nat) →
+    (entryStartsGo acc out counts).toList =
+      out.toList ++ (List.range counts.length).map fun k => acc + (counts.take k).sum
+  | _, _, [] => by simp [entryStartsGo]
+  | acc, out, c :: cs => by
+    rw [entryStartsGo, entryStartsGo_eq (acc + c) (out.push acc) cs, List.length_cons,
+      List.range_succ_eq_map]
+    simp [Nat.add_assoc]
+
+@[csimp]
+theorem entryStarts_eq_impl : @entryStarts = @entryStartsImpl := by
+  funext counts
+  simp [entryStartsImpl, entryStarts, entryStartsGo_eq]
+
 /-- The whole lowered set, from the merged set and its entries. -/
 def full (b : Base) (l : Lowered) (es : List Entry) : Result Full := do
   let facts ← es.mapM (entryFacts b)
   let counts := es.map (·.lowered.cedarified.ruleIds.length)
   -- The index of each entry's first rule in the merged set.
-  let starts := (List.range es.length).map fun k => (counts.take k).sum
+  let starts := entryStarts counts
   let sources := (counts.zipIdx).flatMap fun (n, k) => List.replicate n k
   return {
     lowered := { l with ruleSources := sources }
@@ -116,7 +145,7 @@ def full (b : Base) (l : Lowered) (es : List Entry) : Result Full := do
 /-- The augmented fragment of entries (`mergeEntries` up to augmentation), for a schema Cedar
 rejects. -/
 def augmentedOf (b : Base) (es : List Entry) : Option CedarSchema.Fragment :=
-  match es.foldlM (init := ({} : MergedEntries)) MergedEntries.add with
+  match mergeAll es with
   | .ok m =>
     let c := m.cedarified
     (Augment.augment b.actionSchema b.declarations c.referencedEnums

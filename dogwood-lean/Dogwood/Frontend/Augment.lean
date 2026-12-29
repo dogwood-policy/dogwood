@@ -161,6 +161,191 @@ def addBoolToAction (f : Fragment) (name : String) (nsName id : String) : Except
 def addBoolField (f : Fragment) (field : ContextField) : Except String Fragment :=
   field.targetActions.foldlM (fun f (ns, id) => addBoolToAction f field.fieldName ns id) f
 
+/-! ### `addBoolField` in time linear in the fragment
+
+`addBoolField` finds each target action in its namespace's list, then rebuilds the list with the
+action replaced (`setAction`), so a field with `n` target actions in a namespace of `n` actions
+took time quadratic in `n`. `addBoolFieldImpl` finds every target in hash indices of the
+fragment as given, then replaces the targets of each namespace in one pass. The two agree when
+the targets are distinct and each namespace's actions are in strictly increasing order, which
+`insertKey` assumes (it then replaces the action in place): `addBoolFieldImpl` checks both, and
+runs `addBoolField` itself otherwise, as it does for a field with at most `Index.fewLookups`
+targets, for which building the indices would cost more than the fold. `addBoolField_eq_impl`
+proves them equal; its `csimp` attribute makes the compiled code run `addBoolFieldImpl`. -/
+
+/-- The action `a`, declared as `id`, with the required attribute `name: Bool` in its context
+record: `addBoolToAction`'s update of the action it found. -/
+def withBoolAttr (name id : String) (a : ActionDef) : Except String ActionDef :=
+  match a.appliesTo with
+  | none => .error s!"action `{escapedActionId id}` has no appliesTo"
+  | some ap =>
+    match ap.context with
+    | .record attrs add =>
+      .ok { a with
+        appliesTo := some { ap with context := .record (insertKey name boolAttr attrs) add } }
+    | .commonRef _ => .error (notARecordReference id)
+    | _ => .error s!"action `{escapedActionId id}` context is not a record type"
+
+/-- The namespace key of a target action and the action with the attribute added, or
+`addBoolToAction`'s error. -/
+def boolTarget (f : Fragment) (name nsName id : String) :
+    Except String (Option String × ActionDef) :=
+  match nsKey nsName with
+  | .error e => .error e
+  | .ok k =>
+    match getNs f k with
+    | none => .error s!"namespace `{nsName}` not found in schema"
+    | some nd =>
+      match nd.actions.lookup id with
+      | none => .error s!"action `{escapedActionId id}` not found in schema"
+      | some a => (withBoolAttr name id a).map fun a' => (k, a')
+
+theorem addBoolToAction_eq (f : Fragment) (name nsName id : String) :
+    addBoolToAction f name nsName id =
+      (boolTarget f name nsName id).map fun p => setAction f p.1 id p.2 := by
+  unfold addBoolToAction boolTarget withBoolAttr
+  rcases nsKey nsName with e | k
+  · rfl
+  · simp only []
+    rcases getNs f k with _ | nd
+    · rfl
+    · simp only []
+      rcases nd.actions.lookup id with _ | a
+      · rfl
+      · simp only []
+        rcases a.appliesTo with _ | ap
+        · rfl
+        · simp only []
+          rcases ap.context <;> rfl
+
+/-- What `boolTarget` needs of a fragment's namespace and action, when it succeeds. -/
+theorem boolTarget_ok {f : Fragment} {name nsName id : String} {k : Option String} {a' : ActionDef}
+    (h : boolTarget f name nsName id = .ok (k, a')) :
+    nsKey nsName = .ok k ∧ ∃ nd, getNs f k = some nd ∧ (nd.actions.lookup id).isSome := by
+  unfold boolTarget at h
+  split at h
+  · cases h
+  · rename_i k₀ hk₀
+    split at h
+    · cases h
+    · rename_i nd hnd
+      split at h
+      · cases h
+      · rename_i a ha
+        cases hw : withBoolAttr name id a with
+        | error e => rw [hw] at h; cases h
+        | ok a₀ =>
+          rw [hw] at h
+          simp only [Except.map] at h
+          cases h
+          exact ⟨hk₀, nd, hnd, by simp [ha]⟩
+
+theorem boolTarget_withUpdates (f₀ : Fragment) (U : List ((Option String × String) × ActionDef))
+    (name nsName id : String) (hU : ∀ k, nsKey nsName = .ok k → U.lookup (k, id) = none) :
+    boolTarget (withUpdates f₀ U) name nsName id = boolTarget f₀ name nsName id := by
+  unfold boolTarget
+  cases hk : nsKey nsName with
+  | error e => rfl
+  | ok k =>
+    simp only [getNs_withUpdates]
+    cases getNs f₀ k with
+    | none => rfl
+    | some nd =>
+      simp only [Option.map_some, lookup_updActs, hU k hk, Option.getD_none]
+      cases nd.actions.lookup id <;> rfl
+
+/-- A target's update, keyed by its namespace key and id. -/
+def boolUpdate (f : Fragment) (name : String) (t : String × String) :
+    Except String (Option Update) :=
+  (boolTarget f name t.1 t.2).map fun p => some ((p.1, t.2), p.2)
+
+theorem addBoolToAction_eq_update (f : Fragment) (name : String) (t : String × String) :
+    addBoolToAction f name t.1 t.2 = (boolUpdate f name t).map (applyUpdate f) := by
+  rw [addBoolToAction_eq, boolUpdate]
+  cases boolTarget f name t.1 t.2 <;> rfl
+
+/-- `boolTarget`, in the index. -/
+def boolTargetIx (ix : NsIx)
+    (name nsName id : String) : Except String (Option String × ActionDef) :=
+  match nsKey nsName with
+  | .error e => .error e
+  | .ok k =>
+    match ix[k]? with
+    | none => .error s!"namespace `{nsName}` not found in schema"
+    | some (_, m) =>
+      match m[id]? with
+      | none => .error s!"action `{escapedActionId id}` not found in schema"
+      | some a => (withBoolAttr name id a).map fun a' => (k, a')
+
+theorem boolTargetIx_eq (f : Fragment) (name nsName id : String) :
+    boolTargetIx (nsIx f) name nsName id = boolTarget f name nsName id := by
+  unfold boolTargetIx boolTarget
+  cases nsKey nsName with
+  | error e => rfl
+  | ok k =>
+    simp only [nsIx_getElem?]
+    cases getNs f k with
+    | none => rfl
+    | some nd => simp only [Option.map_some, Index.lookupIndex_getElem?]
+
+/-- `addBoolField`'s fast path applies: the targets are distinct, and every namespace's actions
+are in strictly increasing order. -/
+def batchable (f : Fragment) (field : ContextField) : Bool :=
+  Index.nodupImpl field.targetActions && allAscending f
+
+/-- `addBoolField`, in time linear in the fragment and the targets when there are more than
+`Index.fewLookups` of them and `batchable` holds. With fewer, the fold costs no more than building
+the indices. -/
+def addBoolFieldImpl (f : Fragment) (field : ContextField) : Except String Fragment :=
+  if Index.fewLookups < field.targetActions.length && batchable f field then
+    let ix := nsIx f
+    (field.targetActions.mapM fun t =>
+        (boolTargetIx ix field.fieldName t.1 t.2).map fun p => some ((p.1, t.2), p.2)).map
+      fun ups => withUpdatesIx f ix (ups.filterMap id)
+  else addBoolField f field
+
+@[csimp]
+theorem addBoolField_eq_impl : @addBoolField = @addBoolFieldImpl := by
+  funext f field
+  unfold addBoolFieldImpl
+  split
+  · rename_i hb
+    simp only [batchable, Bool.and_eq_true, decide_eq_true_eq] at hb
+    obtain ⟨-, hnd, hasc⟩ := hb
+    have hfold := foldlM_batch_nil f (fun f t => boolUpdate f field.fieldName t) nsKeys
+      (ascending_of_allAscending hasc)
+      (fun U t hU => by
+        simp only [boolUpdate]
+        rw [boolTarget_withUpdates f U _ t.1 t.2 fun k hk => hU (k, t.2) ⟨hk, rfl⟩])
+      (fun t c a' h => by
+        simp only [boolUpdate] at h
+        cases hb : boolTarget f field.fieldName t.1 t.2 with
+        | error e => rw [hb] at h; cases h
+        | ok p =>
+          rw [hb] at h
+          simp only [Except.map, Except.ok.injEq, Option.some.injEq] at h
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
+          obtain ⟨hk, nd, hnd₀, hid⟩ := boolTarget_ok hb
+          exact ⟨⟨hk, rfl⟩, nd, hnd₀, hid⟩)
+      field.targetActions (pairwise_nsKeys ((Index.nodupImpl_iff _).mp hnd))
+    have hstep : (fun f (t : String × String) => addBoolToAction f field.fieldName t.1 t.2) =
+        fun f t => (boolUpdate f field.fieldName t).map (applyUpdate f) := by
+      funext f t; exact addBoolToAction_eq_update f field.fieldName t
+    simp only [addBoolField]
+    rw [show (fun f (x : String × String) => match x with
+        | (ns, id) => addBoolToAction f field.fieldName ns id) =
+        fun f (t : String × String) => addBoolToAction f field.fieldName t.1 t.2 from rfl,
+      hstep, hfold]
+    have hmap : (field.targetActions.mapM fun t =>
+        (boolTargetIx (nsIx f) field.fieldName t.1 t.2).map fun p => some ((p.1, t.2), p.2)) =
+        field.targetActions.mapM (boolUpdate f field.fieldName) := by
+      congr 1; funext t; simp only [boolUpdate, boolTargetIx_eq]
+    rw [hmap]
+    cases field.targetActions.mapM (boolUpdate f field.fieldName) with
+    | error e => rfl
+    | ok ups => simp [Except.map, withUpdatesIx_eq]
+  · rfl
+
 /-- An action's context, if it is an inline record (crate `inline_context_record`). -/
 def inlineContextRecord (a : ActionDef) : Option (List (String × AttrType)) :=
   match a.appliesTo with
@@ -181,6 +366,57 @@ def rejectDeclaredLeafNames (f : Fragment) (fields : List ContextField) : Except
       match fields.find? fun fld => (attrs.lookup fld.fieldName).isSome with
       | some fld => .error s!"action `{escapedActionId id}` declares a context attribute `{fld.fieldName}`, a name lowering reserves for the value of a temporal leaf; rename the attribute"
       | none => .ok ()
+
+/-- `rejectDeclaredLeafNames`, testing each context's attributes against a hash set of the
+fields' names, when there are more than `Index.fewLookups` fields: time linear in the size of the
+contexts rather than in its product with the number of fields. The fields are scanned, for the
+first one declared, only in an action that declares one. -/
+def rejectDeclaredLeafNamesImpl (f : Fragment) (fields : List ContextField) :
+    Except String Unit :=
+  if fields.length ≤ Index.fewLookups then rejectDeclaredLeafNames f fields
+  else
+    let names := Std.HashSet.ofList (fields.map (·.fieldName))
+    f.forM fun (_, nd) => nd.actions.forM fun (id, a) =>
+      match inlineContextRecord a with
+      | none => .ok ()
+      | some attrs =>
+        if attrs.any fun p => names.contains p.1 then
+          match fields.find? fun fld => (attrs.lookup fld.fieldName).isSome with
+          | some fld => .error s!"action `{escapedActionId id}` declares a context attribute `{fld.fieldName}`, a name lowering reserves for the value of a temporal leaf; rename the attribute"
+          | none => .ok ()
+        else .ok ()
+
+theorem find?_declared_eq_none {fields : List ContextField} {attrs : List (String × AttrType)}
+    (h : (attrs.any fun p => (fields.map (·.fieldName)).contains p.1) = false) :
+    fields.find? (fun fld => (attrs.lookup fld.fieldName).isSome) = none := by
+  rw [List.find?_eq_none]
+  intro fld hfld hs
+  obtain ⟨q, hq, hq1⟩ := Index.mem_of_lookup_isSome hs
+  have : (attrs.any fun p => (fields.map (·.fieldName)).contains p.1) = true :=
+    List.any_eq_true.mpr ⟨q, hq, by
+      rw [hq1, List.contains_iff_mem]; exact List.mem_map_of_mem hfld⟩
+  rw [h] at this
+  cases this
+
+@[csimp]
+theorem rejectDeclaredLeafNames_eq_impl :
+    @rejectDeclaredLeafNames = @rejectDeclaredLeafNamesImpl := by
+  funext f fields
+  unfold rejectDeclaredLeafNamesImpl
+  split
+  · rfl
+  · simp only [rejectDeclaredLeafNames, Std.HashSet.contains_ofList]
+    congr 1
+    funext p
+    congr 1
+    funext q
+    split
+    · rfl
+    · rename_i attrs _
+      by_cases hany : (attrs.any fun p => (fields.map (·.fieldName)).contains p.1) = true
+      · simp only [hany, ↓reduceIte]
+      · have hf := Bool.eq_false_iff.mpr hany
+        simp only [hf, Bool.false_eq_true, ↓reduceIte, find?_declared_eq_none hf]
 
 /-- Add each temporal field to the contexts of its target actions, after inlining every action
 context that is a reference and refusing a context that declares a field's name (crate
@@ -371,9 +607,27 @@ def pairLe (a b : String × String) : Bool := a.1 < b.1 || (a.1 == b.1 && decide
 def providerTargets (fields : List ProviderField) : List (String × String) :=
   ((fields.flatMap (·.targetActions)).mergeSort pairLe).eraseDups
 
+/-- `providerTargets`, with the duplicates removed with a hash set. -/
+def providerTargetsImpl (fields : List ProviderField) : List (String × String) :=
+  Index.eraseDupsImpl ((fields.flatMap (·.targetActions)).mergeSort pairLe)
+
+@[csimp]
+theorem providerTargets_eq_impl : @providerTargets = @providerTargetsImpl := by
+  funext fields
+  simp only [providerTargets, providerTargetsImpl, Index.eraseDupsImpl_eq]
+
 /-- The namespaces of the target actions, sorted and without duplicates. -/
 def targetNamespaces (targets : List (String × String)) : List String :=
   ((targets.map (·.1)).mergeSort fun a b => decide (a ≤ b)).eraseDups
+
+/-- `targetNamespaces`, with the duplicates removed with a hash set. -/
+def targetNamespacesImpl (targets : List (String × String)) : List String :=
+  Index.eraseDupsImpl ((targets.map (·.1)).mergeSort fun a b => decide (a ≤ b))
+
+@[csimp]
+theorem targetNamespaces_eq_impl : @targetNamespaces = @targetNamespacesImpl := by
+  funext targets
+  simp only [targetNamespaces, targetNamespacesImpl, Index.eraseDupsImpl_eq]
 
 /-- The text the crate parses to type the provider fields: `type __PR = { f1: T1, … };`. -/
 def providerTypeText (fields : List ProviderField) : String :=
@@ -434,6 +688,245 @@ def addProviderContextFields (f : Fragment) (fields : List ProviderField) : Exce
       let allAttrs ← mergeProviderAttributes allAttrs newAttrs
       let out ← sharedIds.foldlM (writeSharedType allAttrs) f
       targets.foldlM (fun out (ns, id) => insertProviderReference out ns id (sharedNameOf sharedIds ns)) out
+
+/-! ### Adding the provider fields in time linear in the number of targets
+
+`addProviderContextFields` scans the targets for each action it inlines, and finds each target in
+the fragment by list scans, once to check its existing `providers` attribute and once to replace
+it (`insertProviderReference`, with `setAction`): time quadratic in the number of targets.
+`addProviderContextFieldsImpl` tests the targets in a hash set, checks the targets in hash
+indices of the fragment (`provIx`), and replaces the actions of each namespace in one pass
+(`insertProviderReferencesImpl`, by `foldlM_batch`) when the targets are distinct and each
+namespace's actions are in strictly increasing order. For at most `Index.fewLookups` targets it
+runs `addProviderContextFields` itself. `addProviderContextFields_eq_impl` proves them equal. -/
+
+/-- An index of a fragment: each namespace's first declaration's actions and common types. -/
+abbrev ProvIx :=
+  Std.HashMap (Option String) (Std.HashMap String ActionDef × Std.HashMap String CommonType)
+
+/-- The index of the fragment (`getNs`, `List.lookup`). -/
+def provIx (f : Fragment) : ProvIx :=
+  Index.lookupIndex (f.map fun p =>
+    (p.1, (Index.lookupIndex p.2.actions, Index.lookupIndex p.2.commonTypes)))
+
+theorem provIx_getElem? (f : Fragment) (k : Option String) :
+    (provIx f)[k]? =
+      (getNs f k).map fun nd =>
+        (Index.lookupIndex nd.actions, Index.lookupIndex nd.commonTypes) := by
+  rw [provIx, Index.lookupIndex_getElem?, Index.lookup_map_snd (fun (nd : NamespaceDef) =>
+    ((Index.lookupIndex nd.actions, Index.lookupIndex nd.commonTypes) :
+      Std.HashMap String ActionDef × Std.HashMap String CommonType))]
+  rfl
+
+/-- `checkExistingProviders`, finding the action and the shared type in `provIx`. -/
+def checkExistingProvidersIx (ix : ProvIx) (sharedIds : List (String × String))
+    (attrs : List (String × AttrType)) (nsName id : String) :
+    Except String (List (String × AttrType)) := do
+  let some (acts, cts) := ix[← nsKey nsName]? | throw s!"namespace `{nsName}` not found"
+  let some a := acts[id]? | throw s!"action `{escapedActionId id}` not found"
+  let some ap := a.appliesTo | throw s!"action `{escapedActionId id}` has no appliesTo"
+  match ← providerAttribute ap.context id with
+  | none => return attrs
+  | some attr =>
+    let sharedName := sharedNameOf sharedIds nsName
+    if !providerTypeReferenceMatches attr.ty nsName sharedName then
+      throw s!"action `{escapedActionId id}` already has a `providers` attribute that is not Dogwood's shared provider type"
+    match cts[sharedName]? with
+    | none => throw s!"action `{escapedActionId id}` references missing Dogwood shared provider type"
+    | some c =>
+      if !isDogwoodProviderType c then
+        throw s!"action `{escapedActionId id}` references `{sharedName}`, but that common type was not generated by Dogwood"
+      return attrs
+
+theorem checkExistingProvidersIx_eq (f : Fragment) :
+    checkExistingProvidersIx (provIx f) = checkExistingProviders f := by
+  funext sharedIds attrs nsName id
+  simp only [checkExistingProvidersIx, checkExistingProviders]
+  cases nsKey nsName with
+  | error e => rfl
+  | ok k =>
+    simp only [bind, Except.bind, provIx_getElem?]
+    cases getNs f k with
+    | none => rfl
+    | some nd => simp only [Option.map_some, Index.lookupIndex_getElem?]
+
+/-- `insertProviderReference`'s update of the target action `t`, as `look` finds it. -/
+def providerAt (look : Option String → String → Option ActionDef) (sharedName : String)
+    (t : String × String) : Except String (Option Update) :=
+  let (nsName, id) := t
+  match nsKey nsName with
+  | .error e => .error e
+  | .ok k =>
+    match look k id with
+    | none => .error s!"action `{escapedActionId id}` not found"
+    | some a =>
+      match a.appliesTo with
+      | none => .error s!"action `{escapedActionId id}` has no appliesTo"
+      | some ap =>
+        match ap.context with
+        | .record attrs add =>
+          match providersAttr (attrs.lookup "providers") nsName sharedName with
+          | some attr =>
+            let ap' := { ap with context := .record (insertKey "providers" attr attrs) add }
+            .ok (some ((k, id), { a with appliesTo := some ap' }))
+          | none => .error s!"action `{escapedActionId id}` already has a `providers` attribute that is not Dogwood's shared provider type"
+        | .commonRef _ => .error (notARecordReference id)
+        | _ => .error s!"action `{escapedActionId id}` context is not a record"
+
+theorem insertProviderReference_eq_update (f : Fragment) (sharedName : String)
+    (t : String × String) :
+    insertProviderReference f t.1 t.2 sharedName =
+      (providerAt (actionAt f) sharedName t).map (applyUpdate f) := by
+  obtain ⟨nsName, id⟩ := t
+  simp only [insertProviderReference, providerAt]
+  cases nsKey nsName with
+  | error e => rfl
+  | ok k =>
+    simp only
+    cases actionAt f k id with
+    | none => rfl
+    | some a =>
+      simp only
+      cases a.appliesTo with
+      | none => rfl
+      | some ap =>
+        simp only
+        cases ap.context with
+        | record attrs add =>
+          simp only
+          cases providersAttr (attrs.lookup "providers") nsName sharedName <;> rfl
+        | _ => rfl
+
+theorem providerAt_congr {look look' : Option String → String → Option ActionDef}
+    {sharedName : String} {t : String × String}
+    (h : ∀ k, nsKey t.1 = .ok k → look k t.2 = look' k t.2) :
+    providerAt look sharedName t = providerAt look' sharedName t := by
+  obtain ⟨nsName, id⟩ := t
+  simp only [providerAt]
+  cases hk : nsKey nsName with
+  | error e => rfl
+  | ok k => simp only [h k hk]
+
+theorem providerAt_ok {look : Option String → String → Option ActionDef} {sharedName : String}
+    {t : String × String} {c : Option String × String} {a' : ActionDef}
+    (h : providerAt look sharedName t = .ok (some (c, a'))) :
+    nsKeys t c ∧ (look c.1 c.2).isSome := by
+  obtain ⟨nsName, id⟩ := t
+  simp only [providerAt] at h
+  cases hk : nsKey nsName with
+  | error e => rw [hk] at h; cases h
+  | ok k =>
+    rw [hk] at h
+    simp only at h
+    cases hl : look k id with
+    | none => rw [hl] at h; cases h
+    | some a =>
+      rw [hl] at h
+      simp only at h
+      cases hap : a.appliesTo with
+      | none => rw [hap] at h; cases h
+      | some ap =>
+        rw [hap] at h
+        simp only at h
+        cases hc : ap.context with
+        | record attrs add =>
+          rw [hc] at h
+          simp only at h
+          cases hp : providersAttr (attrs.lookup "providers") nsName sharedName with
+          | none => rw [hp] at h; cases h
+          | some attr =>
+            rw [hp] at h
+            simp only [Except.ok.injEq, Option.some.injEq] at h
+            obtain ⟨rfl, -⟩ := Prod.mk.inj h
+            exact ⟨⟨hk, rfl⟩, by simp only [hl, Option.isSome_some]⟩
+        | _ => rw [hc] at h; cases h
+
+/-- The fold of `insertProviderReference` over the targets, replacing them in one pass when they
+are distinct and each namespace's actions are in strictly increasing order. -/
+def insertProviderReferencesImpl (out : Fragment) (targets : List (String × String))
+    (sharedIds : List (String × String)) : Except String Fragment :=
+  if Index.nodupImpl targets && allAscending out then
+    let ix := nsIx out
+    let look := fun k id => (ix[k]?).bind fun p => p.2[id]?
+    (targets.mapM fun t => providerAt look (sharedNameOf sharedIds t.1) t).map
+      fun ups => withUpdatesIx out ix (ups.filterMap id)
+  else
+    targets.foldlM
+      (fun out (ns, id) => insertProviderReference out ns id (sharedNameOf sharedIds ns)) out
+
+theorem insertProviderReferencesImpl_eq (out : Fragment)
+    (targets sharedIds : List (String × String)) :
+    insertProviderReferencesImpl out targets sharedIds =
+      targets.foldlM
+        (fun out (ns, id) => insertProviderReference out ns id (sharedNameOf sharedIds ns))
+        out := by
+  unfold insertProviderReferencesImpl
+  split
+  · rename_i hb
+    simp only [Bool.and_eq_true] at hb
+    obtain ⟨hnd, hasc⟩ := hb
+    have hfold := foldlM_batch_nil out
+      (fun f t => providerAt (actionAt f) (sharedNameOf sharedIds t.1) t) nsKeys
+      (ascending_of_allAscending hasc)
+      (fun U t hU => by
+        apply providerAt_congr
+        intro k hk
+        have hc : nsKeys t (k, t.2) := ⟨hk, rfl⟩
+        exact actionAt_withUpdates out U k t.2 (hU (k, t.2) hc))
+      (fun t c a' h => by
+        obtain ⟨hk, hs⟩ := providerAt_ok h
+        refine ⟨hk, ?_⟩
+        simp only [actionAt] at hs
+        cases hg : getNs out c.1 with
+        | none => rw [hg] at hs; cases hs
+        | some nd => rw [hg] at hs; exact ⟨nd, rfl, hs⟩)
+      targets (pairwise_nsKeys ((Index.nodupImpl_iff _).mp hnd))
+    rw [show (fun out (x : String × String) => match x with
+        | (ns, id) => insertProviderReference out ns id (sharedNameOf sharedIds ns)) =
+        fun f t => (providerAt (actionAt f) (sharedNameOf sharedIds t.1) t).map (applyUpdate f) from
+        funext fun f => funext fun t => insertProviderReference_eq_update f _ t, hfold]
+    dsimp only
+    rw [look_nsIx]
+    simp only [withUpdatesIx_eq]
+  · rfl
+
+/-- `addProviderContextFields`, testing the targets in a hash set, checking them in `provIx` and
+replacing them with `insertProviderReferencesImpl`, past `Index.fewLookups` targets. -/
+def addProviderContextFieldsImpl (f : Fragment) (fields : List ProviderField) :
+    Except String Fragment :=
+  if fields.isEmpty then .ok f
+  else
+    let targets := providerTargets fields
+    if targets.isEmpty then .ok f
+    else if targets.length ≤ Index.fewLookups then addProviderContextFields f fields
+    else do
+      let targetSet := Std.HashSet.ofList targets
+      let f ← inlineSelectedContexts f fun ns id => targetSet.contains (namespaceString ns, id)
+      let newAttrs := pinBuiltinAttrs (declaredTypeNames f) (← synthesizedAttrs fields)
+      let (existingIds, existingAttrs) ← existingSharedTypes f
+      rejectDeclaredProviders f existingIds
+      let sharedIds ← (targetNamespaces targets).foldlM (assignSharedId f) existingIds
+      let pix := provIx f
+      let allAttrs ← targets.foldlM
+        (fun acc (ns, id) => checkExistingProvidersIx pix sharedIds acc ns id) existingAttrs
+      let allAttrs ← mergeProviderAttributes allAttrs newAttrs
+      let out ← sharedIds.foldlM (writeSharedType allAttrs) f
+      insertProviderReferencesImpl out targets sharedIds
+
+@[csimp]
+theorem addProviderContextFields_eq_impl :
+    @addProviderContextFields = @addProviderContextFieldsImpl := by
+  funext f fields
+  unfold addProviderContextFieldsImpl
+  split
+  · simp only [addProviderContextFields, *, ↓reduceIte]
+  · dsimp only
+    split
+    · simp only [addProviderContextFields, *, ↓reduceIte, Bool.false_eq_true]
+    · split
+      · rfl
+      · simp only [addProviderContextFields, *, ↓reduceIte, Bool.false_eq_true,
+          Std.HashSet.contains_ofList, checkExistingProvidersIx_eq, insertProviderReferencesImpl_eq]
 
 /-! ## The augmented schema -/
 

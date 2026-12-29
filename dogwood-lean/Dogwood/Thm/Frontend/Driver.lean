@@ -34,7 +34,7 @@ theorem mergedEntries_add_nil (e : Entry) :
         enumNames := e.lowered.cedarified.enumNames
         pinned := e.pinned
         contextReads := Cedarify.authoredReads e.input.expanded } := by
-  simp [MergedEntries.add, unionSorted, extendSorted, bind, Except.bind, pure, Except.pure]
+  simp [MergedEntries.add, unionSorted, extendSorted, pure, Except.pure]
 
 /-- Lowering one entry without a distincter or stable ids against the base, and merging it, is
 the single-entry lowering `lowerParsed` (crate: `lower` is `merge(base, vec![lower_entry(…)])`). -/
@@ -42,7 +42,7 @@ theorem lowerEntries_one (i : Inputs) (e : Surface.PolicySet) :
     (do let b ← Base.derive i.eventSchema i.actionSchema i.providers
         let r ← lowerEntries b [{ expanded := e }] false
         pure r.1) = lowerParsed i e := by
-  simp only [lowerParsed, Base.derive, lowerEntries, lowerEach, lowerEntry, mergeEntries,
+  simp only [lowerParsed, Base.derive, lowerEntries, lowerEach, lowerEntry, mergeEntries, mergeAll,
     Cedarify.cedarify, tagEntry, Bool.false_eq_true, ↓reduceIte, bind, Except.bind, pure,
     Except.pure, Except.map]
   cases Derive.derive i.eventSchema i.actionSchema with
@@ -125,9 +125,9 @@ theorem checkIds_ok {spans : List Span} {seen : List (String × Nat)} {k : Nat} 
     | error r => simp [hv] at h
     | ok u =>
       cases hl : seen.lookup id with
-      | some first => simp [hv, hl, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
+      | some first => simp [hv, hl, throw, throwThe, MonadExceptOf.throw] at h
       | none =>
-        simp only [hv, hl, pure, Except.pure] at h
+        simp only [hv, hl] at h
         obtain ⟨hvalid, hnodup, hfresh⟩ := ih h
         refine ⟨?_, ?_, ?_⟩
         · intro x hx

@@ -54,7 +54,7 @@ theorem isPrintable_ascii (c : Char) (h₁ : 0x20 ≤ c.toNat) (h₂ : c.toNat <
     isPrintable c = true := by
   unfold isPrintable
   simp only
-  rw [if_neg (by omega), if_pos h₂]
+  rw [ite_eq_right (by omega), ite_eq_left h₂]
 
 /-- A printable ASCII character other than `"`, `'` and `\` is printed as itself. -/
 theorem escapeChar_printable (e : Bool) (c : Char) (h₁ : 0x20 ≤ c.toNat) (h₂ : c.toNat < 0x7f)

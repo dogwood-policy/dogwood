@@ -82,7 +82,7 @@ when temporal {
 };
 ''', LOGIN_OK + [ev(10, 'request', 'Read', 'alice', entities=ALICE)])
 probe('validation_string_ordered',
-      'A `String` is ordered. Ordering applies only to `Long`, so the specification rejects it (comparison operands).',
+      'A `String` is ordered. Ordering applies only to two `Long`s or two `decimal`s, so the specification rejects it (comparison operands).',
       '''permit (principal, action == Drupe::Action::"Read", resource)
 when temporal {
     exists (u: String). (
@@ -171,6 +171,42 @@ when temporal {
     formerly within 1h Drupe::Action::"Login"::response{ input.user: context.input.user, input.at: "2026-01-01T00:00:00Z" }
 };
 ''', EXT_TRACE, schema=EXT_SCHEMA)
+
+# --- decimal orderings ---
+DEC_SCHEMA = EXT_SCHEMA.replace('type LoginInput = { user: String, at: datetime };',
+                                'type LoginInput = { user: String, limit: decimal };') \
+                       .replace('type ReadInput = { user: String, since: datetime };',
+                                'type ReadInput = { user: String, amount: decimal };')
+assert 'datetime' not in DEC_SCHEMA
+probe('validation_long_decimal_ordered',
+      'The `decimal` attribute `context.input.amount` is ordered against the `Long` literal `5`. Cedar does not convert between the two types, so both reject it (comparison operands).',
+      '''permit (principal, action == Drupe::Action::"Read", resource)
+when temporal {
+    formerly within 1h (Drupe::Action::"Login"::response{ input.user: context.input.user } && context.input.amount <= 5)
+};
+''', [ev(0, 'response', 'Login', 'alice', ', limit: decimal("5.0")'),
+       ev(5, 'request', 'Read', 'alice', ', amount: decimal("4.0")')], schema=DEC_SCHEMA)
+# (user, the limit its `Login` response logs, the amount of its `Read`): negative values, the two
+# ends of Cedar's `decimal` range, `-0.0` against `0.0`, and two spellings of one value.
+DEC_CASES = [('neg_below', '-0.5', '-0.75'), ('neg_above', '-0.5', '-0.25'),
+             ('min_max', '922337203685477.5807', '-922337203685477.5808'),
+             ('max_min', '-922337203685477.5808', '922337203685477.5807'),
+             ('max_max', '922337203685477.5807', '922337203685477.5807'),
+             ('neg_zero', '0.0', '-0.0'), ('zero_neg', '-0.0', '0.0'),
+             ('padded', '7.5', '007.50'), ('unpadded', '007.50', '7.5'), ('step', '7.5', '7.5001')]
+probe('runtime_decimal_ordering_values',
+      'A `Read` is allowed when its `decimal` amount is at most the limit that a `Login` response logged for the same user. The pairs cover negative values, the two ends of the `decimal` range, `-0.0` against `0.0`, and two spellings of one value, `7.5` and `007.50`. Both order the two decimals by value: they deny the `Read`s of `neg_above`, `max_min` and `step`, and allow the others.',
+      '''permit (principal, action == Drupe::Action::"Read", resource)
+when temporal {
+    exists (m: decimal). (
+        formerly within 1h Drupe::Action::"Login"::response{ input.user: context.input.user, input.limit: m }
+        && context.input.amount <= m
+    )
+};
+''', [e for i, (user, limit, amount) in enumerate(DEC_CASES)
+       for e in (ev(10 * i, 'response', 'Login', user, f', limit: decimal("{limit}")'),
+                 ev(10 * i + 5, 'request', 'Read', user, f', amount: decimal("{amount}")'))],
+      schema=DEC_SCHEMA)
 
 # --- runtime conformance ---
 probe('runtime_nonconforming_context',
@@ -650,7 +686,7 @@ probe('validation_external_declarations',
       schema=SCHEMA.replace('  entity Gateway;\n', '  entity Gateway;\n  external entity Remote in [Gateway];\n')
                    .replace('  action "Login" appliesTo', '  external action "Outside";\n  action "Login" appliesTo'))
 probe('lowering_external_enum_ancestor',
-      'An entity type declared `external` (Cedar 4.14) has an enumerated entity type as its parent, which no definition of it could list. Cedar rejects the schema, and so does the frontend.',
+      'An entity type declared `external` (Cedar 4.14) has an enumerated entity type as its parent. Cedar 4.16 accepts the schema, and so does the frontend. Both reject the rule: the schema is incomplete (Cedar), and an entity type has an enumerated ancestor (Dogwood).',
       read_rule(LOGIN_LEAF), None,
       schema=SCHEMA.replace('  entity Gateway;\n', '  entity Gateway;\n  entity Application enum ["TinyTodo"];\n'
                                                    '  external entity Remote in [Application];\n'))

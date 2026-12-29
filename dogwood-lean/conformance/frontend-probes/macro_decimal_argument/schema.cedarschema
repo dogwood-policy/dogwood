@@ -1,0 +1,10 @@
+namespace Drupe {
+  type PayInput = { user: String, amt: decimal };
+  entity Gateway;
+  entity OAuthUser = { id: String, level: Long };
+  action "Pay" appliesTo {
+    principal: [OAuthUser],
+    resource: [Gateway],
+    context: { input: PayInput }
+  };
+}

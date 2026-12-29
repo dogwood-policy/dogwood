@@ -1,4 +1,5 @@
 import Dogwood.Frontend.Types
+import Dogwood.Frontend.Index
 
 /-!
 # Cedar's schema resolution and compilation (WP2)
@@ -25,8 +26,7 @@ resolved in the namespace that declares it (`convert`). A chain of references lo
 number of common types repeats a name: a cycle, which Cedar rejects.
 
 **Checks.** Each of the following is an error (category `cedarSchema`; the harness compares
-Cedar's errors by category only): an entity type declared `external` with an enumerated ancestor;
-a reference that denotes nothing; a cycle of common types; an
+Cedar's errors by category only): a reference that denotes nothing; a cycle of common types; an
 unknown extension type; an open record; an entity shape or action context that is not a record;
 an `appliesTo` or `memberOfTypes` entity type that is not a declared entity type; an action
 `memberOf` that names no declared action; a cycle of actions; an entity type named `Action`; an
@@ -99,7 +99,10 @@ structure CommonDef where
   ns : Option Name
   ty : SchemaType
 
-/-- The names declared by a fragment (Cedar `AllDefs`), and the common types' definitions. -/
+/-- The names declared by a fragment (Cedar `AllDefs`), and the common types' definitions; and the
+lookups resolution makes in them, each with the proof that it is the lookup in its list. A `Defs`
+built from the lists alone looks a name up in them; `Defs.withIndex` looks it up in a hash index
+of them instead, which the compiled code builds (`Defs.ofFragment_eq_impl`). -/
 structure Defs where
   /-- The declared entity types (not the action types). -/
   declared : List EntityType
@@ -110,6 +113,37 @@ structure Defs where
   commons : List CommonDef
   /-- The actions. -/
   actions : List EntityUID
+  /-- The first common type of a name. -/
+  findCommon : Name → Option CommonDef := fun n => commons.find? (·.name == n)
+  /-- Whether a name is an entity type for name resolution. -/
+  isEntity : Name → Bool := entities.contains
+  /-- Whether an entity type is declared. -/
+  isDeclared : EntityType → Bool := declared.contains
+  /-- Whether an action is declared. -/
+  isAction : EntityUID → Bool := actions.contains
+  /-- The fuel that bounds a chain of inlined references: a longer chain repeats a common type. -/
+  fuel : Nat := commons.length + 1
+  findCommon_eq : ∀ n, findCommon n = commons.find? (·.name == n) := by intro; rfl
+  isEntity_eq : ∀ n, isEntity n = entities.contains n := by intro; rfl
+  isDeclared_eq : ∀ e, isDeclared e = declared.contains e := by intro; rfl
+  isAction_eq : ∀ u, isAction u = actions.contains u := by intro; rfl
+  fuel_eq : fuel = commons.length + 1 := by rfl
+
+attribute [simp] Defs.findCommon_eq Defs.isEntity_eq Defs.isDeclared_eq Defs.isAction_eq
+
+/-- Two `Defs` with the same lists are equal: their lookups are the lookups in the lists. -/
+theorem Defs.ext_lists {D E : Defs} (hd : D.declared = E.declared) (he : D.entities = E.entities)
+    (hc : D.commons = E.commons) (ha : D.actions = E.actions) : D = E := by
+  obtain ⟨d, e, c, a, fc, ie, idl, ia, fu, hfc, hie, hid, hia, hfu⟩ := D
+  obtain ⟨d', e', c', a', fc', ie', idl', ia', fu', hfc', hie', hid', hia', hfu'⟩ := E
+  simp only at hd he hc ha
+  subst hd he hc ha
+  obtain rfl : fc = fc' := funext fun n => (hfc n).trans (hfc' n).symm
+  obtain rfl : ie = ie' := funext fun n => (hie n).trans (hie' n).symm
+  obtain rfl : idl = idl' := funext fun n => (hid n).trans (hid' n).symm
+  obtain rfl : ia = ia' := funext fun n => (hia n).trans (hia' n).symm
+  obtain rfl : fu = fu' := hfu.trans hfu'.symm
+  rfl
 
 /-- The user's entity types, common types and actions, each qualified by its namespace. -/
 def userEntities (f : Fragment) : List EntityType :=
@@ -140,15 +174,74 @@ def Defs.ofFragment (f : Fragment) : Defs :=
   { declared, entities := declared ++ actionTypes, commons := commons ++ aliases,
     actions := userActions f }
 
+/-! ### Indexed declarations
+
+Resolving a type looks each name it mentions up in the lists of declarations, so resolving the
+fragment of an MCP schema, which declares a common type for each tool's input and output and an
+action for each tool, takes time quadratic in its number of tools. `Defs.withIndex` keeps the
+lists and looks names up in hash indices of them instead: the first common type of each name in a
+hash map, the entity types, declared entity types and actions in hash sets, as Cedar's
+`AllDefs` and `ValidatorSchema` do. `Defs.ofFragment_eq_impl` proves the indexed declarations the
+fragment's (`Defs.ext_lists`: a `Defs` is its lists), and its `csimp` attribute makes the compiled
+code index the declarations wherever `Defs.ofFragment` is called.
+
+`Defs.fuel` is a field too, so that it is counted once rather than for each `convert`. -/
+
+section Index
+
+open scoped Dogwood.Frontend.Index
+
+/-- The declarations, looked up in hash indices of their lists. -/
+def Defs.withIndex (D : Defs) : Defs :=
+  let commonIdx : Std.HashMap Name CommonDef :=
+    D.commons.foldl (fun m d => m.insertIfNew d.name d) ∅
+  let entityIdx := Std.HashSet.ofList D.entities
+  let declaredIdx := Std.HashSet.ofList D.declared
+  let actionIdx := Std.HashSet.ofList D.actions
+  { declared := D.declared, entities := D.entities, commons := D.commons, actions := D.actions
+    findCommon := commonIdx.get?
+    isEntity := entityIdx.contains
+    isDeclared := declaredIdx.contains
+    isAction := actionIdx.contains
+    fuel := D.commons.length + 1
+    findCommon_eq := fun n => by
+      rw [Std.HashMap.get?_eq_getElem?,
+        Index.foldl_insertIfNew_empty_getElem? (fun d : CommonDef => d.name) (fun d => d)]
+      simp
+    isEntity_eq := fun _ => Std.HashSet.contains_ofList
+    isDeclared_eq := fun _ => Std.HashSet.contains_ofList
+    isAction_eq := fun _ => Std.HashSet.contains_ofList
+    fuel_eq := rfl }
+
+end Index
+
+/-- `Defs.ofFragment`, indexed: each lookup takes expected constant time. -/
+def Defs.ofFragmentImpl (f : Fragment) : Defs := (Defs.ofFragment f).withIndex
+
+/-- **The indexed declarations are the fragment's.** -/
+@[csimp]
+theorem Defs.ofFragment_eq_impl : @Defs.ofFragment = @Defs.ofFragmentImpl := by
+  funext f
+  exact Defs.ext_lists rfl rfl rfl rfl
+
 /-- Whether `n` is a common type. -/
-def Defs.isCommon (D : Defs) (n : Name) : Bool := D.commons.any (·.name == n)
+def Defs.isCommon (D : Defs) (n : Name) : Bool := (D.findCommon n).isSome
+
+/-- Whether `n` is a common type, in the list of common types (`isCommon` before the lookup
+fields). -/
+@[simp]
+theorem Defs.isCommon_eq (D : Defs) (n : Name) : D.isCommon n = D.commons.any (·.name == n) := by
+  simp only [Defs.isCommon, Defs.findCommon_eq]
+  induction D.commons with
+  | nil => rfl
+  | cons d ds ih => cases h : d.name == n <;> simp [h, ih]
 
 /-- What a type reference written in `ns` denotes (`ConditionalName::resolve` with
 `CommonOrEntity`): the first candidate that is a common type (`inl`) or an entity type (`inr`). -/
 def Defs.resolveRef (D : Defs) (ns : Option Name) (raw : String) : Option (Name ⊕ EntityType) :=
   (candidates ns raw).findSome? fun p =>
     if D.isCommon p then some (.inl p)
-    else if D.entities.contains p then some (.inr p)
+    else if D.isEntity p then some (.inr p)
     else none
 
 /-- The common type a reference written in `ns` denotes (`ReferenceType::Common`). -/
@@ -158,12 +251,12 @@ def Defs.resolveCommon (D : Defs) (ns : Option Name) (raw : String) : Option Nam
 /-- The entity type a name in an entity-type position written in `ns` denotes
 (`ReferenceType::Entity`). -/
 def Defs.resolveEntity (D : Defs) (ns : Option Name) (raw : String) : Option EntityType :=
-  (candidates ns raw).find? D.entities.contains
+  (candidates ns raw).find? D.isEntity
 
 /-- The action a `memberOf` entry written in `ns` denotes. -/
 def Defs.resolveAction (D : Defs) (ns : Option Name) (m : ActionUid) : Option EntityUID :=
   ((candidates ns (m.ty.getD "Action")).map fun p => (⟨p, m.id⟩ : EntityUID)).find? fun u =>
-    !isReserved u.ty && D.actions.contains u
+    !isReserved u.ty && D.isAction u
 
 /-! ## Types -/
 
@@ -225,12 +318,9 @@ exhausts the fuel is a cycle. -/
 def convert (D : Defs) : Nat → Option Name → SchemaType → Except String CedarType
   | 0, ns, t => convertT D (fun c => throw s!"a cycle of common types through `{c}`") ns t
   | fuel + 1, ns, t => convertT D (fun c =>
-      match D.commons.find? (·.name == c) with
+      match D.findCommon c with
       | some d => convert D fuel d.ns d.ty
       | none => throw s!"undeclared common type `{c}`") ns t
-
-/-- The fuel that bounds a chain of inlined references: a longer chain repeats a common type. -/
-def Defs.fuel (D : Defs) : Nat := D.commons.length + 1
 
 /-- A shape or context, which must be a record. -/
 def convertRecord (D : Defs) (ns : Option Name) (what : String) (ty : SchemaType) :
@@ -263,6 +353,19 @@ def reservedCommonIds : List String :=
 /-- An error unless `b`. -/
 def check (b : Bool) (m : String) : Except String Unit := if b then pure () else throw m
 
+/-- Whether no name of the list repeats (`List.Nodup`, decided by comparing each pair; the compiled
+code decides it with a hash set, `namesNodup_eq_impl`). -/
+def namesNodup (l : List String) : Bool := decide l.Nodup
+
+/-- `namesNodup`, in time linear in the number of names. -/
+def namesNodupImpl (l : List String) : Bool := Index.nodupImpl l
+
+/-- **Deciding `Nodup` with a hash set decides it.** -/
+@[csimp]
+theorem namesNodup_eq_impl : @namesNodup = @namesNodupImpl := by
+  funext l
+  rw [namesNodup, namesNodupImpl, Bool.eq_iff_iff, decide_eq_true_iff, Index.nodupImpl_iff]
+
 /-- The checks of one namespace (`from_namespace_definition`, and the invariants of Cedar's
 types): no entity type named `Action`, no action attributes, no name declared twice, no reserved
 name. -/
@@ -270,23 +373,54 @@ def checkNamespace (ns : Option String) (d : NamespaceDef) : Except String Unit 
   check (!(nsName ns).any isReserved) s!"reserved namespace `{ns.getD ""}`"
   check (!d.entityTypes.any (·.1 == "Action")) "an entity type named `Action` is declared"
   check (!d.actions.any (·.2.attributes.isSome)) "action attributes are not supported"
-  check (d.commonTypes.map (·.1)).Nodup "a common type is declared twice"
-  check (d.entityTypes.map (·.1)).Nodup "an entity type is declared twice"
-  check (d.actions.map (·.1)).Nodup "an action is declared twice"
+  check (namesNodup (d.commonTypes.map (·.1))) "a common type is declared twice"
+  check (namesNodup (d.entityTypes.map (·.1))) "an entity type is declared twice"
+  check (namesNodup (d.actions.map (·.1))) "an action is declared twice"
   check (!d.commonTypes.any fun (id, _) => reservedCommonIds.contains id || id == "__cedar")
     "a reserved common type name"
   check (!d.entityTypes.any (·.1 == "__cedar")) "a reserved entity type name"
+
+/-- Whether a type of the root namespace shares its basename with a namespaced one that is not a
+builtin. -/
+def typesShadowed (names : List Name) : Bool :=
+  names.any fun u => u.path.isEmpty &&
+    names.any fun n => !n.path.isEmpty && !isReserved n && n.id == u.id
+
+/-- Whether an action of the root namespace shares its id with a namespaced one. -/
+def actionsShadowed (acts : List EntityUID) : Bool :=
+  acts.any fun a => a.ty.path.isEmpty && acts.any fun b => !b.ty.path.isEmpty && b.eid == a.eid
+
+/-- `typesShadowed`, with the namespaced basenames in a hash set. -/
+def typesShadowedImpl (names : List Name) : Bool :=
+  let qualified := Std.HashSet.ofList
+    ((names.filter fun n => !n.path.isEmpty && !isReserved n).map (·.id))
+  names.any fun u => u.path.isEmpty && qualified.contains u.id
+
+/-- `actionsShadowed`, with the namespaced ids in a hash set. -/
+def actionsShadowedImpl (acts : List EntityUID) : Bool :=
+  let qualified := Std.HashSet.ofList ((acts.filter fun b => !b.ty.path.isEmpty).map (·.eid))
+  acts.any fun a => a.ty.path.isEmpty && qualified.contains a.eid
+
+@[csimp]
+theorem typesShadowed_eq_impl : @typesShadowed = @typesShadowedImpl := by
+  funext names
+  simp only [typesShadowed, typesShadowedImpl,
+    Index.any_and_beq_eq_contains names (fun n => !n.path.isEmpty && !isReserved n) (·.id)]
+
+@[csimp]
+theorem actionsShadowed_eq_impl : @actionsShadowed = @actionsShadowedImpl := by
+  funext acts
+  simp only [actionsShadowed, actionsShadowedImpl,
+    Index.any_and_beq_eq_contains acts (fun b => !b.ty.path.isEmpty) (·.eid)]
 
 /-- RFC 70: no unqualified type of the root namespace shares its basename with a qualified one
 (other than a builtin), and no root action its id with a namespaced one. -/
 def checkShadowing (f : Fragment) : Except String Unit := do
   let names := userEntities f ++ (userCommons f ++ cedarCommons).map (·.name)
-  check (!names.any fun u => u.path.isEmpty &&
-      names.any fun n => !n.path.isEmpty && !isReserved n && n.id == u.id)
+  check (!typesShadowed names)
     "a type of the root namespace is shadowed by a namespaced declaration"
   let acts := userActions f
-  check (!acts.any fun a => a.ty.path.isEmpty &&
-      acts.any fun b => !b.ty.path.isEmpty && b.eid == a.eid)
+  check (!actionsShadowed acts)
     "an action of the root namespace is shadowed by a namespaced action"
 
 /-! ## The schema -/
@@ -310,7 +444,7 @@ def resolveEntityType (D : Defs) (ns : Option Name) (id : String) (d : EntityTyp
     let parents ← memberOf.mapM fun p =>
       match D.resolveEntity ns p with
       | some e =>
-        if D.declared.contains e then pure e
+        if D.isDeclared e then pure e
         else throw s!"the parent `{p}` of `{name}` is not a declared entity type"
       | none => throw s!"undeclared entity type `{p}`"
     let attrs ← convertRecord D ns s!"shape of `{name}`" shape
@@ -329,7 +463,7 @@ structure ActionEntry where
 def resolveApplies (D : Defs) (ns : Option Name) (raw : String) : Except String EntityType :=
   match D.resolveEntity ns raw with
   | some e =>
-    if D.declared.contains e then pure e
+    if D.isDeclared e then pure e
     else throw s!"`{raw}` in an `appliesTo` is not a declared entity type"
   | none => throw s!"undeclared entity type `{raw}`"
 
@@ -392,6 +526,94 @@ def entitySchema (ets : List EntityEntry) : Cedar.Validation.EntitySchema :=
 def actionSchema (acts : List ActionEntry) : Cedar.Validation.ActionSchema :=
   Map.make (acts.map fun a => (a.uid, actionEntryOf acts a))
 
+/-- Whether an action is among its own ancestors. -/
+def actionCycle (acts : List ActionEntry) : Bool :=
+  acts.any fun a => (actionAncestors acts a.uid).contains a.uid
+
+/-! ### Indexed parents
+
+`entityParents` and `actionParents` find a node in the list of nodes, and the schema finds each
+node's ancestors, so building it takes time quadratic in the number of nodes. The implementations
+below find each node's parents in a hash map built once per schema; `entitySchema_eq_impl`,
+`actionSchema_eq_impl` and `actionCycle_eq_impl` prove them equal to the definitions, and their
+`csimp` attributes make the compiled code run them. (The closure of each node's parents is as
+before: a chain of `n` nodes still takes time polynomial in `n`.) -/
+
+section Parents
+
+open scoped Dogwood.Frontend.Index
+
+/-- The parents of a node, looked up in a map from each node to its parents. -/
+def parentsIn {α : Type} [BEq α] [Hashable α] (m : Std.HashMap α (List α)) (n : α) : List α :=
+  m[n]?.getD []
+
+/-- The parents of each entity type, the first entry of each name's. -/
+def entityParentMap (ets : List EntityEntry) : Std.HashMap EntityType (List EntityType) :=
+  ets.foldl (fun m e => m.insertIfNew e.name e.parents) ∅
+
+/-- The parents of each action, the first entry of each uid's. -/
+def actionParentMap (acts : List ActionEntry) : Std.HashMap EntityUID (List EntityUID) :=
+  acts.foldl (fun m a => m.insertIfNew a.uid a.parents) ∅
+
+theorem parentsIn_entityParentMap (ets : List EntityEntry) :
+    parentsIn (entityParentMap ets) = entityParents ets := by
+  funext n
+  rw [entityParentMap, parentsIn,
+    Index.foldl_insertIfNew_empty_getElem? (fun e : EntityEntry => e.name) (·.parents)]
+  rfl
+
+theorem parentsIn_actionParentMap (acts : List ActionEntry) :
+    parentsIn (actionParentMap acts) = actionParents acts := by
+  funext u
+  rw [actionParentMap, parentsIn,
+    Index.foldl_insertIfNew_empty_getElem? (fun a : ActionEntry => a.uid) (·.parents)]
+  rfl
+
+/-! The map is bound once, as a value: a function built from it (`parentsIn m` applied to the
+list) would be eta-expanded by the compiler and the map rebuilt at every lookup. -/
+
+/-- `entitySchema`, with the parents looked up in a hash map built once. -/
+def entitySchemaImpl (ets : List EntityEntry) : Cedar.Validation.EntitySchema :=
+  let m := entityParentMap ets
+  let n := ets.length
+  Map.make (ets.map fun e => (e.name, match e.kind with
+    | some (attrs, tags) => .standard ⟨Set.make (ancestorsOf (parentsIn m) n e.name), attrs, tags⟩
+    | none => .enum (Set.make e.choices)))
+
+/-- `actionSchema`, with the parents looked up in a hash map built once. -/
+def actionSchemaImpl (acts : List ActionEntry) : Cedar.Validation.ActionSchema :=
+  let m := actionParentMap acts
+  let n := acts.length
+  Map.make (acts.map fun a =>
+    (a.uid, ⟨Set.make a.principals, Set.make a.resources,
+      Set.make (ancestorsOf (parentsIn m) n a.uid), a.context⟩))
+
+/-- `actionCycle`, with the parents looked up in a hash map built once. -/
+def actionCycleImpl (acts : List ActionEntry) : Bool :=
+  let m := actionParentMap acts
+  let n := acts.length
+  acts.any fun a => (ancestorsOf (parentsIn m) n a.uid).contains a.uid
+
+@[csimp]
+theorem entitySchema_eq_impl : @entitySchema = @entitySchemaImpl := by
+  funext ets
+  simp only [entitySchemaImpl, parentsIn_entityParentMap]
+  rfl
+
+@[csimp]
+theorem actionSchema_eq_impl : @actionSchema = @actionSchemaImpl := by
+  funext acts
+  simp only [actionSchemaImpl, parentsIn_actionParentMap]
+  rfl
+
+@[csimp]
+theorem actionCycle_eq_impl : @actionCycle = @actionCycleImpl := by
+  funext acts
+  simp only [actionCycleImpl, parentsIn_actionParentMap]
+  rfl
+
+end Parents
+
 /-! ## External declarations (Cedar 4.14, RFC 116) -/
 
 /-- The entity types the fragment declares `external`, qualified, in the fragment's order. -/
@@ -403,17 +625,6 @@ def externalEntityTypes (f : Fragment) : List EntityType :=
 def externalActions (f : Fragment) : List EntityUID :=
   f.flatMap fun (ns, d) =>
     (d.actions.filter (·.2.external)).map fun (id, _) => ⟨actionType (nsName ns), id⟩
-
-/-- No entity type declared `external` has an enumerated entity type among its ancestors, which no
-definition of it could list (Cedar's `check_no_external_with_enum_ancestor`). -/
-def checkExternalAncestors (f : Fragment) (ets : List EntityEntry) : Except String Unit :=
-  (externalEntityTypes f).forM fun e =>
-    match (ancestorsOf (entityParents ets) ets.length e).find? fun a =>
-        (ets.find? (·.name == a)).any (·.kind.isNone) with
-    | some a =>
-      let text := fun (n : Name) => "::".intercalate (n.path ++ [n.id])
-      throw s!"external entity type `{text e}` cannot have the enum entity type `{text a}` as an ancestor"
-    | none => pure ()
 
 end Resolve
 
@@ -429,9 +640,7 @@ def resolveExcept (f : Fragment) : Except String Cedar.Validation.Schema := do
   checkCommons D
   let ets ← resolveEntityTypes D f
   let acts ← resolveActions D f
-  check (!acts.any fun a => (actionAncestors acts a.uid).contains a.uid)
-    "the action hierarchy has a cycle"
-  checkExternalAncestors f ets
+  check (!actionCycle acts) "the action hierarchy has a cycle"
   pure { ets := entitySchema ets, acts := actionSchema acts }
 
 /-- The fragment as Cedar compiles it. An error has category `cedarSchema`. -/

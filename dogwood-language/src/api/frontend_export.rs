@@ -726,8 +726,9 @@ fn cedarify_stage(
         let est = p
             .to_json()
             .map_err(|e| err("cedarify", "export", &format!("rule `{id}`: {e}"), None))?;
-        policy_texts.push(p.to_string());
-        policy_json.push(json!({"id": id, "est": est, "text": p.to_string()}));
+        let text = crate::escape::cedar_text(p.to_string());
+        policy_texts.push(text.clone());
+        policy_json.push(json!({"id": id, "est": est, "text": text}));
     }
     let obs = json!({
         "policies": policy_json,
@@ -886,7 +887,7 @@ fn outcome(
                 lowered
                     .policies
                     .policy(&cedar_policy::PolicyId::new(id))
-                    .is_some_and(|p| &p.to_string() == text)
+                    .is_some_and(|p| &crate::escape::cedar_text(p.to_string()) == text)
             }) && c.rule_ids.len() == lowered.policies.policies().count()
         }),
     );
@@ -966,7 +967,7 @@ pub(crate) fn lowered_record(l: &super::Lowered, identity: &crate::identity::Set
         .rule_ids
         .iter()
         .map(|id| match l.policies.policy(&cedar_policy::PolicyId::new(id)) {
-            Some(p) => json!({"id": id, "est": p.to_json().unwrap_or(Json::Null), "text": p.to_string()}),
+            Some(p) => json!({"id": id, "est": p.to_json().unwrap_or(Json::Null), "text": crate::escape::cedar_text(p.to_string())}),
             None => json!({"id": id, "est": null, "text": null}),
         })
         .collect();

@@ -5,14 +5,15 @@ import Dogwood.Thm.Frontend.Relativization.Mine
 
 Two facts about a temporal leaf that projects to a well-typed, safe formula of the specification:
 
-* **The executable form is the leaf itself** (`unorderFree_of_typed`): typing orders only `Long`s
-  and computes only with `Long`s, so `LeafPasses.unorderTimepoints` finds nothing to replace.
+* **The executable form is the leaf itself** (`unorderFree_of_typed`): typing orders only two
+  `Long`s or two `decimal`s and computes only with `Long`s, so `LeafPasses.unorderTimepoints`
+  finds nothing to replace.
 * **Ordering timepoints by position changes nothing** (`xsat_ord_iff`, in `Relativization.Ord`):
   the extended relation with `ord = true` means what it means with `ord = false`, for every
   domain of the binders.
-  Typing makes the operands of an ordering `Long`s, and safety makes every variable an ordering
-  reads one that is restricted by the condition, so it holds a value rather than a timepoint in
-  every satisfying assignment (`restricts_coarse`).
+  Typing makes the operands of an ordering two `Long`s or two `decimal`s, and safety makes every
+  variable an ordering reads one that is restricted by the condition, so it holds a value rather
+  than a timepoint in every satisfying assignment (`restricts_coarse`).
 -/
 
 namespace Dogwood.Thm.Frontend
@@ -146,7 +147,7 @@ theorem tpCorr_append {Γt : TpScope} {Γ : Bindings} (hc : TpCorr Γt Γ) {ets 
   have hmb := map_binding hbs
   have hsorts : bs.mapM (Binder.sort? ets) = some Δ := by
     unfold Dogwood.Spec.Temporal.domainSorts? at hΔ
-    rw [if_pos hnd] at hΔ
+    rw [ite_eq_left hnd] at hΔ
     exact hΔ
   intro y hy
   rw [hmb] at hy
@@ -230,7 +231,7 @@ theorem unorderFree_of_typed {C : TypingCtx} : (c : Condition) → {φ : Formula
       simp [unorderFree, unorderFreeKind, unordersComparison, hord, computes_of_typed hc l hl h₁,
         computes_of_typed hc r hr h₂, unorderFreeTerm_of_typed l hl h₁ hc,
         unorderFreeTerm_of_typed r hr h₂ hc]
-    | ord _ h₁ h₂ =>
+    | ord _ h₁ h₂ | ordDecimal _ h₁ h₂ =>
       simp [unorderFree, unorderFreeKind, unordersComparison, computes_of_typed hc l hl h₁,
         computes_of_typed hc r hr h₂, isTimepointVar_of_cedar hc hl h₁, isTimepointVar_of_cedar hc hr h₂,
         unorderFreeTerm_of_typed l hl h₁ hc, unorderFreeTerm_of_typed r hr h₂ hc]

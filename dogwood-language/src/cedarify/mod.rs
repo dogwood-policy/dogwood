@@ -42,6 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use cedar_policy_core::ast as cedar_ast;
+use cedar_policy_core::parser::SourceText;
 use cedar_policy_core::validator::RawName;
 
 use crate::ast::{CondKeyword, Policy, PolicySet};
@@ -275,8 +276,10 @@ struct Ctx<'a> {
     /// Empty on the first lowering pass; see [`cedarify_with_providers`].
     enum_names: BTreeMap<String, String>,
     /// The original `.dw` source, shared into every lowered node's `Loc`
-    /// so Cedar diagnostics carry `.dw`-accurate spans.
-    dw_src: Arc<str>,
+    /// so Cedar diagnostics carry `.dw`-accurate spans. It is made once per
+    /// call: making a `SourceText` copies and hashes the text, and cloning
+    /// one does not.
+    dw_src: SourceText,
     /// The reads of the request context the current rule makes that lowering
     /// does not preserve (see `to_ast::note_context_read`), with rule index 0.
     context_reads: Vec<ContextRead>,
@@ -317,6 +320,7 @@ pub fn cedarify_with_providers(
 ) -> Result<Cedarified, RawCedarifyError> {
     #[cfg(test)]
     crate::api::stage_probe::enter("cedarify");
+    let cedar_src = SourceText::from(Arc::clone(dw_src));
     let new_ctx = |enum_names: BTreeMap<String, String>| Ctx {
         bool_fields: Vec::new(),
         provider_fields: Vec::new(),
@@ -326,7 +330,7 @@ pub fn cedarify_with_providers(
         field_ordinal: 0,
         provider_declarations,
         enum_names,
-        dw_src: Arc::clone(dw_src),
+        dw_src: cedar_src.clone(),
         context_reads: Vec::new(),
     };
     let mut ctx = new_ctx(BTreeMap::new());
@@ -487,7 +491,9 @@ fn lower_policies(
         ctx.bool_fields.truncate(bool_len);
         ctx.provider_fields.truncate(provider_len);
         ctx.context_reads.clear();
-        rule_canonical.push(canonical.to_string());
+        // Cedar's printing, with Dogwood's escapes in its literals, so that the
+        // revision does not depend on the compiler's `escape_debug`.
+        rule_canonical.push(crate::escape::cedar_text(canonical.to_string()));
 
         rule_ids.push(id);
         rule_keys.push(key);
@@ -683,8 +689,8 @@ fn emit_policy(
 }
 
 /// A `Loc` into the `.dw` source for the given span.
-fn cedar_loc(src: &Arc<str>, span: Span) -> cedar_policy_core::parser::Loc {
-    cedar_policy_core::parser::Loc::new(span.start..span.end, Arc::clone(src))
+fn cedar_loc(src: &SourceText, span: Span) -> cedar_policy_core::parser::Loc {
+    cedar_policy_core::parser::Loc::new(span.start..span.end, src.clone())
 }
 
 /// What a rule's `principal` / `resource` scope admits on the entity-TYPE axis.

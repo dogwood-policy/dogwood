@@ -390,9 +390,10 @@ class TGen:
                 return f"{v} < true"
             return f"{v} == {self.g.choice(['true', 'false'])}"
         if t.kind == "decimal":
+            # Two decimals order; a decimal against a `Long` is the near miss.
             if self.miss("operand_decimal_order"):
-                return f'{v} < decimal("1.0")'
-            return f'{v} == decimal("{self.g.choice(DEC_POOL)}")'
+                return f"{v} < 1"
+            return f'{v} {self.g.choice(["==", "!=", "<", "<=", ">", ">="])} decimal("{self.g.choice(DEC_POOL)}")'
         return f"{v} == {v}"
 
     # Conjunct kinds. Each returns a closed condition given `env` (restricted variables).

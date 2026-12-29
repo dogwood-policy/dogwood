@@ -5,6 +5,7 @@ import Dogwood.Frontend.CedarSchema
 import Dogwood.Frontend.Types
 import Dogwood.Frontend.UnicodeTables
 import Dogwood.Frontend.Escape
+import Dogwood.Frontend.Index
 import Dogwood.Frontend.Json
 import Dogwood.Frontend.Signatures
 import Dogwood.Frontend.Macros

@@ -171,10 +171,25 @@ impl Value {
         Some(format!("{sign}{whole}.{fraction}"))
     }
 
-    /// Integer view for numeric comparison; `None` if not an integer.
+    /// The integer this value holds, or `None` if it is not an `Int`.
     pub fn as_int(&self) -> Option<i64> {
         match self {
             Value::Int(n) => Some(*n),
+            _ => None,
+        }
+    }
+
+    /// The order of two values that `<`, `<=`, `>` and `>=` can compare: two
+    /// integers, or two decimals that Cedar accepts, by value, as Cedar's
+    /// `lessThan` orders them (`9.5` before `10.25`). `None` for any other
+    /// pair, such as an `Int` and a `Decimal`, or a decimal spelling that Cedar
+    /// rejects.
+    pub fn order(&self, other: &Value) -> Option<std::cmp::Ordering> {
+        match (self, other) {
+            (Value::Int(a), Value::Int(b)) => Some(a.cmp(b)),
+            (Value::Decimal(a), Value::Decimal(b)) => {
+                Some(cedar_decimal_value(a)?.cmp(&cedar_decimal_value(b)?))
+            }
             _ => None,
         }
     }
@@ -1269,6 +1284,28 @@ impl Trace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decimals_order_by_value() {
+        use std::cmp::Ordering::{Equal, Greater, Less};
+        let d = |s: &str| Value::Decimal(s.to_string());
+        // By value, not by text: "9.5" > "10.25" as strings.
+        assert_eq!(d("9.5").order(&d("10.25")), Some(Less));
+        assert_eq!(d("50.00").order(&d("50.0")), Some(Equal));
+        assert_eq!(d("-0.5").order(&d("-0.25")), Some(Less));
+        assert_eq!(d("-0.0").order(&d("0.0")), Some(Equal));
+        assert_eq!(d("50.0001").order(&d("50.0")), Some(Greater));
+        // Cedar's range endpoints.
+        assert_eq!(
+            d("-922337203685477.5808").order(&d("922337203685477.5807")),
+            Some(Less)
+        );
+        // A spelling Cedar rejects, and a Long against a decimal, are unordered.
+        assert_eq!(d("1.23456").order(&d("1.0")), None);
+        assert_eq!(d("1").order(&d("1.0")), None);
+        assert_eq!(Value::Int(1).order(&d("1.0")), None);
+        assert_eq!(Value::Int(1).order(&Value::Int(2)), Some(Less));
+    }
 
     fn seg(parts: &[&str]) -> Vec<String> {
         parts.iter().map(|s| s.to_string()).collect()

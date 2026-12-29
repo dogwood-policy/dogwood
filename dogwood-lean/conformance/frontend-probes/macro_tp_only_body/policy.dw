@@ -1,0 +1,8 @@
+// A `def temporal` body that is only `tp(?t)`, or `(tp(?t))`: the `tp` condition, not a call to
+// a macro named `tp`, so expansion substitutes the binder into it.
+def temporal at(?t) { tp(?t) };
+def temporal at_paren(?t) { (tp(?t)) };
+permit (principal, action == Drupe::Action::"Read", resource)
+when { temporal { exists (t: Timepoint). formerly within 5s at(t) } };
+forbid (principal, action == Drupe::Action::"Read", resource)
+when { temporal { exists (t: Timepoint). formerly within 5s (at_paren(t) && Drupe::Action::"Login"::response{ input.user: context.input.user }) } };

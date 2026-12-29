@@ -1,0 +1,9 @@
+Only past events from this request's principal count.
+
+Rule 1
+PERMIT any principal to perform any action on any resource
+
+@id("refund_at_most_order_total")
+FORBID any principal to perform Refund on any resource
+  when:
+    an Order request with this request's orderId and total < the request's amount occurred within the last 24 hours

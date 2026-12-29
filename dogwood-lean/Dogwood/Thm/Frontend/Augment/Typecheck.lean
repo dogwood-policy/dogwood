@@ -424,12 +424,23 @@ theorem typeOfSet_agree {ts ts' : List TypedExpr} (h : ts.map TypedExpr.typeOf =
       simp only [hh, ht]
       split <;> simp [Agree, ok, err, TypedExpr.typeOf]
 
+/-- `isInRange` (cedar-lean v4.15.0: an address and one or more ranges, `typeOfIsInRange`). -/
+theorem typeOfIsInRange_agree {ts ts' : List TypedExpr} {xs : List Expr}
+    (h : ts.map TypedExpr.typeOf = ts'.map TypedExpr.typeOf) :
+    Agree TypedExpr.typeOf (typeOfIsInRange ts xs) (typeOfIsInRange ts' xs) := by
+  unfold typeOfIsInRange
+  rw [h]
+  split
+  · split <;> simp [Agree, ok, err, TypedExpr.typeOf]
+  · simp [Agree, err]
+
 theorem typeOfCall_agree {xfn : ExtFun} {ts ts' : List TypedExpr} {xs : List Expr}
     (h : ts.map TypedExpr.typeOf = ts'.map TypedExpr.typeOf) :
     Agree TypedExpr.typeOf (typeOfCall xfn ts xs) (typeOfCall xfn ts' xs) := by
   unfold typeOfCall
   rw [h]
   split <;> first
+    | exact typeOfIsInRange_agree h
     | simp [Agree, ok, err, TypedExpr.typeOf]; done
     | (cases typeOfConstructor _ xs _ <;> simp [Agree, ok, bind, Except.bind, TypedExpr.typeOf])
 

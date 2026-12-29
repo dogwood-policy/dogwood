@@ -217,6 +217,7 @@ theorem restricts_sorted (hA : C.env.ets = A.ets ∧ C.env.acts = A.acts)
     subst hab
     cases hty with
     | ord ho _ _ => exact ho.elim
+    | ordDecimal ho _ _ => exact ho.elim
     | eq hno hl hr hc =>
       rename_i τ₁ τ₂
       have hτ : τ₁ = τ₂ := by
@@ -582,6 +583,16 @@ theorem Formula.WellTyped.sound
       Term.Typed.sound hι hA htr he hf hr (fun r h => hsup r (by simp [Formula.scopeReads, h]))
         hs.2.2 hv⟩
   | _, _, .ord _ hl hr, hsup, _, v, j, hs, hv => by
+    obtain ⟨a, ha, _⟩ := operand_resolves (σ := σ) (vis := vis) (v := v) (j := j) hι he hf hl
+      (fun r h => hsup r (by simp [Formula.scopeReads, h])) hs.2.1 hv
+    obtain ⟨b, hb, _⟩ := operand_resolves (σ := σ) (vis := vis) (v := v) (j := j) hι he hf hr
+      (fun r h => hsup r (by simp [Formula.scopeReads, h])) hs.2.2 hv
+    exact ⟨⟨a, ha⟩, ⟨b, hb⟩,
+      Term.Typed.sound hι hA htr he hf hl (fun r h => hsup r (by simp [Formula.scopeReads, h]))
+        hs.2.1 hv,
+      Term.Typed.sound hι hA htr he hf hr (fun r h => hsup r (by simp [Formula.scopeReads, h]))
+        hs.2.2 hv⟩
+  | _, _, .ordDecimal _ hl hr, hsup, _, v, j, hs, hv => by
     obtain ⟨a, ha, _⟩ := operand_resolves (σ := σ) (vis := vis) (v := v) (j := j) hι he hf hl
       (fun r h => hsup r (by simp [Formula.scopeReads, h])) hs.2.1 hv
     obtain ⟨b, hb, _⟩ := operand_resolves (σ := σ) (vis := vis) (v := v) (j := j) hι he hf hr

@@ -1,0 +1,24 @@
+// Permit a Refund when the principal's `refundLimit` is at least the refund
+// amount and the same user made a Charge in the last hour. The ordering reads
+// a decimal attribute of the current principal from the entity data of the
+// Refund. The rule does not read the Charge's amount.
+// No rule permits a Charge, so each Charge decides false.
+//
+//   trace_1: refundLimit 10.25, Refund 9.5 -> permit. As text, "10.25"
+//            sorts before "9.5", so a text comparison would deny.
+//   trace_2: refundLimit 9.5, Refund 10.25 -> deny.
+//   trace_3: refundLimit 50.00, Refund 50.0, two spellings of one value
+//            -> permit.
+//   trace_4: refundLimit 50.0, Refund 50.0001 -> deny.
+
+permit (
+    principal,
+    action == Drupe::Action::"Refund",
+    resource
+)
+when temporal {
+    formerly within 1h (
+        Drupe::Action::"Charge"::request{ input.user: context.input.user }
+        && principal.refundLimit >= context.input.amount
+    )
+};

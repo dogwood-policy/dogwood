@@ -100,7 +100,7 @@ Beyond field patterns, terms appear on both sides of comparisons and as macro ar
 |---|---|---|
 | Entity | `Drupe::OAuthUser::"alice"` | qualified entity reference |
 | Integer | `42`, `-1` | a 64-bit signed integer; a literal outside that range is rejected |
-| Decimal | `decimal("1.5")` | payload kept as text; equality-only at eval time (see semantics) |
+| Decimal | `decimal("1.5")` | payload kept as text; compared by value (see semantics) |
 | String | `"hello"` | |
 | Boolean | `true` / `false` | |
 | Context field | `context.input.foo`, `context.input.user` | dotted path into the current request's context record |
@@ -465,8 +465,10 @@ arith cmp_op arith
 Each operand is an **arithmetic expression** over terms: one or more terms combined with `+`, `-`, and `*`. A single term is an expression with zero operators, and either operand may be (or contain) an aggregate, subject to the comparison-operand-only rule above. Semantics:
 
 - `==` and `!=` use domain equality on the resolved values.
-- Ordering comparisons (`<`, `<=`, `>`, `>=`) apply only to two `Long`s; validation rejects an ordering of any other type (``comparison requires numeric operands on both sides``). Decimals are equality-only.
+- Ordering comparisons (`<`, `<=`, `>`, `>=`) apply to two `Long`s or to two `decimal`s. Two decimals compare by value, as Cedar's `lessThan` compares them, so `decimal("9.5") < decimal("10.25")` holds. Cedar does not convert between a `Long` and a `decimal`, so validation rejects an ordering of the two (``comparison requires operands of the same numeric type``). Thus write a literal bound for a decimal as a decimal literal, such as `decimal("100.0")`, not `100`. Validation rejects an ordering of any other pair of types (``comparison requires numeric operands on both sides``).
 - If either operand fails to resolve, the comparison is `false`. Validation rules out most such operands (an unguarded optional attribute, an undeclared path), so what remains is, for instance, an attribute of a scope entity the event supplies no data for. A wildcard resolves to no value outside a predicate argument, so validation rejects it as a comparison operand (``a wildcard (`*` / `_`) cannot be a comparison operand``): `x == *` would be false whatever the trace, and `!(x == *)` true. To mean "any value", leave the comparison out, or put the wildcard in a predicate argument (`input.user: *`).
+
+> Runnable: [`examples/refund_at_most_order_total/`](../examples/refund_at_most_order_total/) and [`examples/refund_at_most_last_charge/`](../examples/refund_at_most_last_charge/).
 
 **`==` doubles as a binder.** In a relational context, an `a == x` (or `x == a`) with exactly one *unbound* variable operand **binds** that variable to the other side's value. This is the mechanism behind `exists (n: Long). ((agg) == n && …)` — the `== n` binds `n` to the aggregate's value so the following `n > 2` can filter it. An `==` with no unbound operand, or any ordering comparison, is a plain filter.
 
@@ -493,7 +495,7 @@ context.input.amount <= po_amount + 50            // tolerance
 The rules:
 
 - **Comparison-operand-only**, exactly like aggregates: arithmetic may not appear as a predicate-argument value, an array element, or a macro-call term argument.
-- **All atoms must be `Long`.** Decimals stay equality-only; strings, booleans, entities, arrays, and wildcards are rejected inside a compound expression. A bare `*` is still the wildcard when it is a whole operand (`x == *`), which validation rejects too: a wildcard is a pattern for a predicate argument, and as an operand it resolves to no value, so the comparison is always false. After a complete term, `*` is multiplication.
+- **All atoms must be `Long`.** Decimals, strings, booleans, entities, arrays, and wildcards are rejected inside a compound expression. A bare `*` is still the wildcard when it is a whole operand (`x == *`), which validation rejects too: a wildcard is a pattern for a predicate argument, and as an operand it resolves to no value, so the comparison is always false. After a complete term, `*` is multiplication.
 - **There is no `/` or `%`.** Percentages cross-multiply (`100 * errors <= 5 * total`), which stays exact over integers; Cedar has no division either.
 - **A compound never binds.** The `==`-binder rule above applies only to a bare-variable side; every variable *inside* a compound expression must be restricted by a preceding conjunct, and there is no algebraic solving — `m + 1 == 5` does not bind `m`. A bare variable *against* a compound does bind: `n1 + n2 == m` binds `m` once `n1` and `n2` are restricted.
 - **Fencing extends to chains.** An aggregate anywhere but the final position of the final operand must be parenthesized, or its greedy `where` body swallows what follows: `(count …) - (count …) <= 5`.
@@ -638,7 +640,7 @@ A schema-aware check rejects any **degenerate** monitoring scope — one whose b
 
 ### Schema-level checks
 
-Beyond the structural rules, the schema-aware validation pass also requires: every entity type and enum eid you reference is declared; every `context.input.<field>` path resolves in the scoped action's input record; and comparison operands and predicate arguments type-check against the schema. Ordering comparisons need numeric operands on both sides; `==` needs compatible types. (Predicate event-kind and field-name validation is owned by a separate event-schema checker.) See [The policy language](02-policy-language.md) for the action schema (entity/action declarations, the `context` shape) and [The event schema](03-event-schema.md) for the event-kind and field definitions.
+Beyond the structural rules, the schema-aware validation pass also requires: every entity type and enum eid you reference is declared; every `context.input.<field>` path resolves in the scoped action's input record; and comparison operands and predicate arguments type-check against the schema. Ordering comparisons need two `Long`s or two `decimal`s; `==` needs compatible types. (Predicate event-kind and field-name validation is owned by a separate event-schema checker.) See [The policy language](02-policy-language.md) for the action schema (entity/action declarations, the `context` shape) and [The event schema](03-event-schema.md) for the event-kind and field definitions.
 
 ### Legality in one sentence
 
@@ -732,7 +734,7 @@ that stamps events at ingestion establishes it instead.
 - **`exists (x: T). φ`** holds iff `φ`'s relation is non-empty (≥ 1), not a count; `x`'s candidate values come only from the atom that binds it, with no enumeration of the type.
 - **`tp(t)`** binds or unifies `t` with the current timepoint index `i`.
 - **`count` / `sum`** project the `where` body's satisfying rows onto the `for` domain, deduplicate, then count the rows or sum the named column. Distinctness is the visible choice you make in the `for` list. Summation is exact for every total a `Long` can hold, including totals reached by way of partial sums that a `Long` cannot, and does not depend on the order rows are visited. What a total OUTSIDE the `Long` range means is implementation-defined — a conforming implementation may clamp, widen, or report an error, and the shapes that can observe the choice are enumerated in [§5.4 Temporal acceptance](08-formal-specification.md#54-temporal-acceptance-well-formedness). This implementation clamps rather than raising, so a pathological trace cannot overflow into a panic. Only the binder *name* is used at evaluation time; the type annotation is not consulted.
-- **Comparisons** — `==` and `!=` are domain equality; ordering requires both sides to be integers, else `false`; an unresolved operand makes the comparison `false`. An `==` with exactly one unbound bare-variable operand binds that variable. A compound arithmetic operand evaluates in `i64`, saturating at the range endpoints per operation in tree order; a side that fails to resolve to an integer leaves the operand unresolved (comparison `false`).
+- **Comparisons** — `==` and `!=` are domain equality; ordering requires both sides to be integers or both to be decimals, compared by value, else `false`; an unresolved operand makes the comparison `false`. An `==` with exactly one unbound bare-variable operand binds that variable. A compound arithmetic operand evaluates in `i64`, saturating at the range endpoints per operation in tree order; a side that fails to resolve to an integer leaves the operand unresolved (comparison `false`).
 
 ## See also
 

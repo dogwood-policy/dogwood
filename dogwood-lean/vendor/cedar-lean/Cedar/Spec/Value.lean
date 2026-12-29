@@ -27,6 +27,14 @@ open Cedar.Data
 
 ----- Definitions -----
 
+public inductive CstError where
+  | stringError
+  | nameError
+  | unsupportedError
+  | arityError
+  | translationError
+  | primaryOverflowError
+
 public inductive Error where
   | entityDoesNotExist
   | attrDoesNotExist
@@ -34,6 +42,8 @@ public inductive Error where
   | typeError
   | arithBoundsError
   | extensionError
+  -- CST only errors
+  | cstError (c : CstError)
 
 public abbrev Result (α) := Except Error α
 
@@ -156,10 +166,11 @@ public instance : Coe Value (Result (Data.Set Value)) where
 ----- Derivations -----
 
 deriving instance Repr, DecidableEq, BEq for Except
+deriving instance Repr, DecidableEq for CstError
 deriving instance Repr, DecidableEq for Error
-deriving instance Repr, DecidableEq, Inhabited, Lean.ToJson for Name
+deriving instance Repr, DecidableEq, Inhabited for Name
 deriving instance Repr, DecidableEq, Inhabited for EntityType
-deriving instance Repr, DecidableEq, Inhabited, Lean.ToJson for EntityUID
+deriving instance Repr, DecidableEq, Inhabited for EntityUID
 deriving instance Repr, DecidableEq, Inhabited for Prim
 deriving instance Repr, Inhabited for Value
 

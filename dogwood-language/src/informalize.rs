@@ -732,7 +732,7 @@ fn term_paths(t: &tast::Term, out: &mut Vec<Vec<String>>) {
 /// fields ("Only past events from this request's principal count."), else
 /// one such sentence per pinning kind, or `None` if nothing is pinned.
 fn pin_preamble(schema: &EventSchema) -> Option<Phrase> {
-    let per_kind: Vec<(String, Vec<(Vec<String>, &PinValue)>)> = schema
+    let per_kind: Vec<(String, Vec<DeclaredPin<'_>>)> = schema
         .decls
         .iter()
         .map(|d| (d.kind.clone(), declared_pins(&d.fields)))
@@ -805,7 +805,10 @@ fn same_as_request(field: &str, pin: &PinValue) -> Option<String> {
     }
 }
 
-fn declared_pins(fields: &[FieldSpec]) -> Vec<(Vec<String>, &PinValue)> {
+/// A pin's field path and its declared value, as [`declared_pins`] collects them.
+type DeclaredPin<'a> = (Vec<String>, &'a PinValue);
+
+fn declared_pins(fields: &[FieldSpec]) -> Vec<DeclaredPin<'_>> {
     let mut pins = Vec::new();
     collect_pins(fields, &[], &mut pins);
     pins

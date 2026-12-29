@@ -14,7 +14,14 @@
  limitations under the License.
 -/
 
-import Cedar.Validation
+module
+
+public import Cedar.Validation
+public import Cedar.Thm.Data.Map
+public import Cedar.Thm.Data.List.Lemmas
+import all Cedar.Validation.Levels -- unfolds `checkLevel` and `checkEntityAccessLevel`
+
+@[expose] public section
 
 namespace Cedar.Thm
 
@@ -187,7 +194,7 @@ theorem entity_access_at_level_succ {path} {tx : TypedExpr} {env : TypeEnv} {n n
     specialize ih h₂
     apply TypedExpr.EntityAccessAtLevel.getAttrRecord <;> assumption
   all_goals
-    constructor <;> first
+    constructor! <;> first
     | assumption
     | exact entity_access_at_level_succ (by assumption)
 termination_by tx
@@ -203,7 +210,7 @@ theorem entity_access_at_level_then_at_level {tx : TypedExpr} {n : Nat} {env : T
       assumption
     · assumption
   all_goals
-    constructor <;>
+    constructor! <;>
     first
     | assumption
     | exact entity_access_at_level_succ (by assumption)
@@ -320,7 +327,7 @@ theorem entity_access_level_spec {tx : TypedExpr} {env : TypeEnv} {n nmax : Nat}
           · intros
             rename_i a tx _ h₂
             replace h₂ : (a, tx) ∈ atxs := by
-              simpa [List.attach₂] using h₂
+              simpa [List.mem_attach₂_iff] using h₂
             have ih := @level_spec tx
             exact ih.mp (h₃ _ h₂)
         · intro ⟨ h₁, h₂ ⟩
@@ -333,7 +340,7 @@ theorem entity_access_level_spec {tx : TypedExpr} {env : TypeEnv} {n nmax : Nat}
             replace h₂ : atx.snd.checkLevel env nmax = true := by
               specialize h₂ atx.fst atx.snd hSizeOf
               replace h₂ : atx ∈ atxs → atx.snd.checkLevel env nmax = true := by
-                simpa [List.attach₂] using h₂
+                simpa [List.mem_attach₂_iff] using h₂
               exact h₂ hatx
             have ih := @level_spec atx.snd
             exact ih.mpr h₂
@@ -421,7 +428,7 @@ theorem level_spec {tx : TypedExpr} {env : TypeEnv} {n : Nat}:
       · intro ⟨ ⟨ h₁, h₂⟩, h₃ ⟩
         have ⟨ n', hn ⟩  : ∃ n' : Nat , n = (n' + 1) := by simp [h₁]
         subst n
-        constructor <;> assumption
+        constructor! <;> assumption
     all_goals
       have ih₁ := @level_spec tx₁
       have ih₂ := @level_spec tx₂
@@ -453,7 +460,7 @@ theorem level_spec {tx : TypedExpr} {env : TypeEnv} {n : Nat}:
       intro h₁ h₂
       have ⟨ n', hn ⟩  : ∃ n' : Nat , n = (n' + 1) := by simp [h₁]
       subst n
-      constructor <;> assumption
+      constructor! <;> assumption
     · intro h
       cases h
       · rename_i hety'
@@ -569,7 +576,7 @@ theorem level_spec {tx : TypedExpr} {env : TypeEnv} {n : Nat}:
     apply Iff.intro
     · intro h₁ a tx h₂ h₃
       replace h₃ : (a, tx) ∈ attrs :=
-        by simpa [List.attach₂] using h₃
+        by simpa [List.mem_attach₂_iff] using h₃
       cases h₁
       rename_i h₄
       specialize h₄ (a, tx) h₃
@@ -585,7 +592,7 @@ theorem level_spec {tx : TypedExpr} {env : TypeEnv} {n : Nat}:
       replace h₁ : atx.snd.checkLevel env n := by
         specialize h₁ atx.fst atx.snd hSizeOf
         replace h₁ : atx ∈ attrs → atx.snd.checkLevel env n= true := by
-          simpa [List.attach₂] using h₁
+          simpa [List.mem_attach₂_iff] using h₁
         exact h₁ h₂
       have ih := @level_spec atx.snd
       exact ih.mpr h₁

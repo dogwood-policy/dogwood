@@ -201,6 +201,6 @@ def versionText (idsAndRevisions : List (String × String)) (schema : Option Jso
 `versionText`. -/
 def versionHash (idsAndRevisions : List (String × String)) (schema : Option Json)
     (decisionKinds : List String) (partitionKeys : List Pin) : String :=
-  Sha256.hex (versionText idsAndRevisions schema decisionKinds partitionKeys)
+  Sha256.hexFast (versionText idsAndRevisions schema decisionKinds partitionKeys)
 
 end Dogwood.Frontend.SchemaJson

@@ -267,7 +267,7 @@ theorem countIn_eq {V : List VarName} {P Q : VarName → Prop} (h : ∀ y ∈ V,
     by_cases hpy : P y
     · have hqy : Q y := h y (List.mem_cons_self ..) hpy
       have heq' : countIn V P = countIn V Q := by
-        simp only [countIn, List.filter_cons, hpy, hqy, decide_true, if_true,
+        simp only [countIn, List.filter_cons, hpy, hqy, decide_true, ite_true,
           List.length_cons] at heq
         simpa [countIn] using heq
       rcases List.mem_cons.mp hz with rfl | hz
@@ -275,7 +275,7 @@ theorem countIn_eq {V : List VarName} {P Q : VarName → Prop} (h : ∀ y ∈ V,
       · exact ih h' heq' z hz hq
     · by_cases hqy : Q y
       · have : countIn V P = countIn V Q + 1 := by
-          simp only [countIn, List.filter_cons, hpy, hqy, decide_true, decide_false, if_true,
+          simp only [countIn, List.filter_cons, hpy, hqy, decide_true, decide_false, ite_true,
             List.length_cons] at heq
           simpa [countIn] using heq
         simp only [countIn] at hle this

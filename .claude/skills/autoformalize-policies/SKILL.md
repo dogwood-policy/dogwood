@@ -177,9 +177,11 @@ unless { context.input.stock == "AMZN" };
 ```
 
 Use the exact operator/method vocabulary from the core-language doc. Watch the
-type rules it calls out: **decimals are equality-only** (use `.lessThan(…)`
-etc. for ordering), and `/` and `%` are unsupported (only `+`, `-`, `*`). There
-is also no `let … in` binding form (in core Cedar or in Dogwood). `!=` is
+type rules it calls out. **In a Cedar expression, `==` and `!=` are the only
+operators on decimals.** Order decimals there with `.lessThan(…)` and the other
+decimal methods. Inside `temporal { … }`, `<`, `<=`, `>` and `>=` order two
+decimals (see 2b). `/` and `%` are unsupported (only `+`, `-`, `*`). There is
+also no `let … in` binding form (in core Cedar or in Dogwood). `!=` is
 available both in core Cedar and inside `temporal { … }`.
 
 ### 2b. History-dependent policies (`temporal { … }`)
@@ -214,6 +216,9 @@ and a since-left all consume — their variables must be restricted by a
 preceding conjunct), keep aggregates as comparison operands, and ensure every
 scope is tp-dependent. These are the most common reasons a plausible-looking
 temporal policy is *rejected*.
+
+Inside `temporal { … }`, `<`, `<=`, `>` and `>=` order two `decimal`s by value
+(write a literal bound as `decimal("100.0")`, never as a `Long`).
 
 ### 2c. Computed facts (`guardrails` / providers)
 
@@ -275,8 +280,9 @@ Common rejection causes and where they surface:
   event schema's `max_window` cap (**24h** under the default schema), or nested
   windows whose sum exceeds a declared `max_horizon` (raising either is an
   event-schema change, see **authoring-service-schema**); an ordering
-  comparison on a non-numeric operand; a decimal ordered with `<` instead of
-  `.lessThan(…)`.
+  comparison on a non-numeric operand; a decimal ordered with `<` in a Cedar
+  expression instead of `.lessThan(…)`; a `Long` ordered against a `decimal` in
+  a temporal condition.
 
 ### Custom event schema, providers, or macros
 

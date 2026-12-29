@@ -240,8 +240,17 @@ fn derive_temporal_help(message: &str) -> Option<String> {
     // ─── Type-check findings ────────────────────────────────────────
     if message.contains("comparison requires numeric operands") {
         return Some(
-            "ordering comparisons (<, <=, >, >=) require both operands to be \
-             Long or decimal; use == or != for non-numeric equality"
+            "ordering comparisons (<, <=, >, >=) require two Long operands or \
+             two decimal operands; use == or != for non-numeric equality"
+                .to_string(),
+        );
+    }
+    if message.contains("comparison requires operands of the same numeric type") {
+        return Some(
+            "if the `Long` is a literal, write it as a decimal literal, for \
+             example `decimal(\"4.0\")`. Dogwood cannot order any other `Long`, \
+             such as a field, a variable or a count, against a `decimal`, \
+             because Cedar does not convert between the two types."
                 .to_string(),
         );
     }
@@ -426,7 +435,8 @@ fn derive_temporal_help(message: &str) -> Option<String> {
 // `Extension(..)` for a `datetime` / `duration` / `ipaddr` path, which no
 // temporal term may have (`check_unsupported_operand`), `Bool`,
 // `Timepoint`, `Entity(..)`, `Array(..)`, `Record`), compared via its
-// `accepts` / `compatible` / `is_numeric` methods.
+// `accepts` and `compatible` methods. An ordering needs two `Long`s or two
+// `Decimal`s.
 // Type inference for temporal terms, re-bound to the native AST.
 // Entity subtyping is not modeled (the projection carries no ancestor
 // closure), so an entity compares with an entity of its own type; two entities
@@ -564,7 +574,18 @@ fn check_types_in_env(
                 // The test is syntactic, like the specification's (`eqRestricted?`,
                 // `EqCompatible`): it applies whether or not `x` is already bound.
                 let binding = super::check::eq_restricted_var(left, right).is_some();
-                if numeric && !(l.is_numeric() && r.is_numeric()) {
+                // An ordering compares two `Long`s or two `decimal`s.
+                let ordered = |t: &RichType| matches!(t, RichType::Long | RichType::Decimal);
+                if numeric && ordered(&l) && ordered(&r) && l != r {
+                    errs.push(LeafError {
+                        message: format!(
+                            "comparison requires operands of the same numeric type, got `{}` and `{}`",
+                            l.display(),
+                            r.display()
+                        ),
+                        span: Some(node.span),
+                    });
+                } else if numeric && !(ordered(&l) && ordered(&r)) {
                     errs.push(LeafError {
                         message: format!(
                             "comparison requires numeric operands on both sides, got `{}` and `{}`",
@@ -650,7 +671,7 @@ fn check_predicate_args(
         let held = rich_ctype(&got)
             .is_some_and(|value| super::validity::accepts(field_ty, &value));
         if !held {
-            let action = cedar_policy_core::ast::Eid::new(p.action.as_str()).escaped();
+            let action = crate::escape::escape_debug(p.action.as_str());
             errs.push(LeafError {
                 message: format!(
                     "argument `{}` of `{action}` expects `{}` but got `{}`",
@@ -719,10 +740,10 @@ fn check_unsupported_operand(
 }
 
 /// The all-`Long` atom rule for a compound arithmetic operand: every leaf
-/// must type as `Long`. Decimals stay equality-only; strings, booleans,
-/// entities, and arrays cannot be operated on; a wildcard is unresolvable
-/// (a silently-false guard). A macro sigil leaf is opaque, and an
-/// unresolvable variable is owned by the closedness check.
+/// must type as `Long`. Decimals, strings, booleans, entities, and arrays
+/// cannot be operated on; a wildcard is unresolvable (a silently-false
+/// guard). A macro sigil leaf is opaque, and an unresolvable variable is
+/// owned by the closedness check.
 fn check_arith_atoms(
     t: &Term,
     env: &BTreeMap<String, RichType>,
@@ -899,7 +920,7 @@ fn check_arg_type(
     if let Some(got) = term_type(arg, env, Some(req))
         && !expected.accepts(&got)
     {
-        let action = cedar_policy_core::ast::Eid::new(action).escaped();
+        let action = crate::escape::escape_debug(action);
         errs.push(LeafError {
             message: format!(
                 "argument `{param}` of `{action}` expects `{}` but got `{}`",
@@ -1693,9 +1714,10 @@ fn check_decimal_literals(c: &Condition, errs: &mut Vec<LeafError>) {
             {
                 errs.push(LeafError {
                     message: format!(
-                        "`decimal({text:?})` does not parse as a `decimal`: Cedar's decimals \
+                        "`decimal({})` does not parse as a `decimal`: Cedar's decimals \
                          have digits on both sides of a point, at most four after it, and fit \
-                         a 64-bit integer at that scale"
+                         a 64-bit integer at that scale",
+                        crate::escape::debug_str(text)
                     ),
                     span: Some(node_span),
                 });
@@ -1718,7 +1740,7 @@ fn check_entity_types(c: &Condition, info: &SchemaInfo, errs: &mut Vec<LeafError
                 // validator, so nothing else resolves it.)
                 if is_action_ref(ty) {
                     if info.action(ns_opt.as_deref(), id).is_none() {
-                        let id = cedar_policy_core::ast::Eid::new(id.as_str()).escaped();
+                        let id = crate::escape::escape_debug(id.as_str());
                         errs.push(LeafError {
                             message: format!(
                                 "`{ty}::\"{id}\"` is not a declared action; an action literal \
@@ -1734,7 +1756,7 @@ fn check_entity_types(c: &Condition, info: &SchemaInfo, errs: &mut Vec<LeafError
                         if let Some(eids) = entry.enum_eids()
                             && !eids.iter().any(|e| e == id)
                         {
-                            let id = cedar_policy_core::ast::Eid::new(id.as_str()).escaped();
+                            let id = crate::escape::escape_debug(id.as_str());
                             errs.push(LeafError {
                                 message: format!(
                                     "`{ty}` is an enum entity type; `\"{id}\"` is not one of its \
@@ -1954,7 +1976,7 @@ fn enum_choices(eids: &[String]) -> String {
     } else {
         eids.iter()
             .map(|e| {
-                let eid = cedar_policy_core::ast::Eid::new(e.as_str()).escaped();
+                let eid = crate::escape::escape_debug(e.as_str());
                 format!("\"{eid}\"")
             })
             .collect::<Vec<_>>()
@@ -2019,9 +2041,7 @@ mod tests {
     fn horizon_takes_the_larger_conjunct_and_sees_through_negation_and_exists() {
         let src = format!("(formerly within 2h {LOGIN}) && !(formerly within 3h {LOGIN})");
         assert_eq!(h(&src), 3 * 3600);
-        let src = format!(
-            r#"exists (n: Long). (formerly within 4h Drupe::Action::"Pay"::request{{input.amount: n}})"#
-        );
+        let src = r#"exists (n: Long). (formerly within 4h Drupe::Action::"Pay"::request{input.amount: n})"#.to_string();
         assert_eq!(h(&src), 4 * 3600);
     }
 
@@ -2086,7 +2106,7 @@ mod tests {
 
     const SCHEMA: &str = r#"
 namespace Drupe {
-  type PayInput = { amount: Long, note: String };
+  type PayInput = { amount: Long, note: String, fee: decimal };
   type PayOutput = { };
   type SystemContext = { now: datetime };
   entity Gateway = { limit: Long };
@@ -2132,6 +2152,51 @@ namespace Drupe {
         assert!(
             has_sort_error(&errs, "wildcard"),
             "expected a wildcard sort error, got: {errs:?}"
+        );
+    }
+
+    /// An ordering of two decimals type-checks, for each ordering operator.
+    #[test]
+    fn decimal_ordering_is_accepted() {
+        for op in ["<", "<=", ">", ">="] {
+            let errs = errors(&format!(
+                r#"exists (d: decimal). (formerly within 1h Drupe::Action::"Pay"::request{{ input.fee: d }} && context.input.fee {op} d && d {op} decimal("2.5"))"#
+            ));
+            assert!(errs.is_empty(), "`{op}`: expected no errors, got: {errs:?}");
+        }
+    }
+
+    /// A `Long` field ordered against a `decimal` variable is rejected. The
+    /// help text tells how to rewrite a `Long` literal, and says that no
+    /// other `Long` orders against a `decimal`.
+    #[test]
+    fn long_decimal_ordering_is_rejected() {
+        let errs = errors(
+            r#"exists (d: decimal). (formerly within 1h Drupe::Action::"Pay"::request{ input.fee: d } && context.input.amount > d)"#,
+        );
+        let message = errs
+            .iter()
+            .find(|m| m.contains("comparison requires operands of the same numeric type"))
+            .unwrap_or_else(|| panic!("expected a same-numeric-type error, got: {errs:?}"));
+        let help = derive_temporal_help(message).expect("the error has help text");
+        assert!(
+            help.starts_with("if the `Long` is a literal, "),
+            "unexpected help: {help}"
+        );
+        assert!(
+            help.contains("cannot order any other `Long`"),
+            "unexpected help: {help}"
+        );
+    }
+
+    #[test]
+    fn string_ordering_is_rejected() {
+        let errs = errors(
+            r#"exists (n: String). (formerly within 1h Drupe::Action::"Pay"::request{ input.note: n } && context.input.note < n)"#,
+        );
+        assert!(
+            has_sort_error(&errs, "comparison requires numeric operands on both sides"),
+            "expected a numeric-operands error, got: {errs:?}"
         );
     }
 

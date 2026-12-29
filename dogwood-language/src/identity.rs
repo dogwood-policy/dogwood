@@ -491,13 +491,36 @@ pub(crate) fn temporal_field_hash(f: &crate::api::TemporalField) -> String {
     sha256_hex(format!("{LEAF_TAG}\n{encoding}").as_bytes())
 }
 
+/// A provider argument as its derived `Debug` writes it (`Field(["context",
+/// "x"])`, `String("a")`, `Set([Integer(5)])`), with each string written by
+/// [`crate::escape::debug_str`], so that the encoding does not depend on the
+/// compiler.
+fn debug_arg(a: &crate::extension::provider::ast::Arg) -> String {
+    use crate::escape::debug_str;
+    use crate::extension::provider::ast::Arg;
+    match a {
+        Arg::Field(path) => {
+            let segments: Vec<String> = path.iter().map(|s| debug_str(s)).collect();
+            format!("Field([{}])", segments.join(", "))
+        }
+        Arg::String(s) => format!("String({})", debug_str(s)),
+        Arg::Integer(i) => format!("Integer({i})"),
+        Arg::Decimal(t) => format!("Decimal({})", debug_str(t)),
+        Arg::Bool(b) => format!("Bool({b})"),
+        Arg::Set(items) => {
+            let items: Vec<String> = items.iter().map(debug_arg).collect();
+            format!("Set([{}])", items.join(", "))
+        }
+    }
+}
+
 /// The canonical encoding of one hoisted provider leaf: the invocation and its
 /// method chain (spans dropped), the Cedar type it is bound as, and its rule's
 /// scope. The provider's implementation lives in the service schema and is not
 /// part of the rule.
 pub(crate) fn canonical_provider_field(f: &crate::cedarify::ProviderField) -> String {
     let args = |args: &[crate::extension::provider::ast::Arg]| -> String {
-        let items: Vec<String> = args.iter().map(|a| q(&format!("{a:?}"))).collect();
+        let items: Vec<String> = args.iter().map(|a| q(&debug_arg(a))).collect();
         format!("({})", items.join(" "))
     };
     let methods: Vec<String> = f
@@ -701,5 +724,37 @@ mod tests {
         let a: serde_json::Value =
             serde_json::from_str(r#"{"b":1,"a":{"d":[1,2],"c":null}}"#).expect("json");
         assert_eq!(canonical_json(&a), r#"{"a":{"c":null,"d":[1,2]},"b":1}"#);
+    }
+
+    /// `debug_arg` is the derived `Debug`: on ASCII under every compiler, and on
+    /// every character under the release of the crate's escapes.
+    #[test]
+    fn provider_arguments_are_written_as_their_debug() {
+        use crate::extension::provider::ast::Arg;
+        let args = |s: &str| {
+            vec![
+                Arg::Field(vec!["context".into(), s.into()]),
+                Arg::String(s.into()),
+                Arg::Integer(-5),
+                Arg::Decimal(s.into()),
+                Arg::Bool(true),
+                Arg::Set(vec![
+                    Arg::String(s.into()),
+                    Arg::Set(vec![]),
+                    Arg::Integer(0),
+                ]),
+            ]
+        };
+        for s in ["x", "it's \"q\" \\ \t\n\u{0}\u{7f}", ""] {
+            for a in args(s) {
+                assert_eq!(debug_arg(&a), format!("{a:?}"));
+            }
+        }
+        if env!("DOGWOOD_RUSTC_RELEASE") == crate::escape::RUST_RELEASE {
+            let s: String = (0..=0x10ffffu32).filter_map(char::from_u32).collect();
+            for a in args(&s) {
+                assert_eq!(debug_arg(&a), format!("{a:?}"));
+            }
+        }
     }
 }

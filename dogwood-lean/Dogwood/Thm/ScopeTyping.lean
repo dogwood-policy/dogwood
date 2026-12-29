@@ -141,13 +141,13 @@ theorem actionScopeAdmits_of_typeOf
       rw [typeOf] at h
       simp only [typeOfLit] at h
       split at h
-      · simp only [Cedar.Validation.ok, Except.bind_ok, typeOfBinaryApp, typeOfEq] at h
+      · simp only [Cedar.Validation.ok, typeOfBinaryApp, typeOfEq] at h
         by_cases he : env.reqty.action = uid
         · simp [actionScopeAdmits, he]
         · exfalso
           have : (Prim.entityUID env.reqty.action == Prim.entityUID uid) = false := by
             simp [he]
-          simp [this, Cedar.Validation.ok] at h
+          simp [this] at h
           obtain ⟨rfl, -⟩ := h
           exact hne rfl
       · simp [Cedar.Validation.err] at h
@@ -164,8 +164,7 @@ theorem actionScopeAdmits_of_typeOf
       simp only [Cedar.Spec.ActionScope.toExpr, Cedar.Spec.Scope.toExpr,
         Cedar.Spec.Var.isEntityType, mapOnVars, actionSubst] at h
       rw [typeOf, hlit] at h
-      simp only [Except.bind_ok, typeOfUnaryApp, TypedExpr.typeOf, Cedar.Validation.ok,
-        Except.ok.injEq, Prod.mk.injEq] at h
+      simp only [Except.bind_ok, typeOfUnaryApp, TypedExpr.typeOf, Cedar.Validation.ok] at h
       obtain ⟨rfl, -⟩ := h
       simp only [TypedExpr.typeOf] at hne
       split at hne
@@ -219,7 +218,7 @@ theorem actionScopeAdmits_of_typeOf
       cases ty with
       | entity ety₂ =>
         simp only [Cedar.Validation.ok, typeOfInₛ, Cedar.Validation.actionUID?,
-          Cedar.Validation.entityUID?, hact, ↓reduceIte, Option.bind_some, entityUIDs?_lits,
+          Cedar.Validation.entityUID?, entityUIDs?_lits,
           Except.ok.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, -⟩ := h
         simp only [actionScopeAdmits, ← hdesc]

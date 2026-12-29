@@ -115,7 +115,7 @@ private theorem pos_eq_of_nodup {l : List Submission} (hnd : (l.map Submission.i
   have hil : i < (l.map Submission.id).length := by simpa using lt_length_of_getElem? hi
   have h2 : (l.map Submission.id)[i]? = (l.map Submission.id)[j]? := by
     simp [List.getElem?_map, hi, hj, hid]
-  exact (List.getElem?_inj hil hnd).mp h2
+  exact (List.Nodup.getElem?_inj hil hnd).mp h2
 
 /-! ## Retry keys -/
 
@@ -448,13 +448,13 @@ theorem _root_.Dogwood.Spec.Sequential.step_retry {st : Sequential} {s : Submiss
     Sequential.step reading ι P ω W st s =
       ⟨st.log, st.replies ++
         [(s.id, .accepted i (Log.decide reading ι P ω (st.log.map Logged.entry) i))]⟩ := by
-  simp only [Sequential.step, ho, hr, if_true]
+  simp only [Sequential.step, ho, hr, ite_true]
 
 theorem _root_.Dogwood.Spec.Sequential.step_duplicate {st : Sequential} {s : Submission} {i : Nat} {x : Logged}
     (ho : Sequential.original? P.schema st.log s = some (i, x)) (hr : ¬ s.RetryOf P.schema W x) :
     Sequential.step reading ι P ω W st s =
       ⟨st.log, st.replies ++ [(s.id, .rejected .duplicate)]⟩ := by
-  simp only [Sequential.step, ho, hr, if_false]
+  simp only [Sequential.step, ho, hr, ite_false]
 
 theorem _root_.Dogwood.Spec.Sequential.step_fresh {st : Sequential} {s : Submission}
     (ho : Sequential.original? P.schema st.log s = none) :
@@ -486,9 +486,9 @@ theorem nonconformance?_eq_some {x : Arrival} {why : Rejection}
   | deploy rs => cases h
   | event e clock =>
     by_cases hc : e.Conforms P.actionSchema P.schema
-    · rw [Arrival.nonconformance?, if_pos hc] at h
+    · rw [Arrival.nonconformance?, ite_eq_left hc] at h
       cases h
-    · rw [Arrival.nonconformance?, if_neg hc] at h
+    · rw [Arrival.nonconformance?, ite_eq_right hc] at h
       exact (Option.some.inj h).symm
 
 /-- What a single instance's state records after the submissions `done`: its log's submissions
@@ -681,7 +681,7 @@ theorem sequential_meets (W : Nat) (subs : List Submission)
     refine ⟨by simp [hxi], fun j hji => ?_⟩
     simp only [beq_eq_false_iff_ne, ne_eq]
     intro heq
-    have := (List.getElem?_inj (l := (st.log.map Logged.submission).map Submission.id) (i := j)
+    have := (List.Nodup.getElem?_inj (xs := (st.log.map Logged.submission).map Submission.id) (i := j)
       (j := i) (by simp; omega) hlogids).mp
       (by simp [List.getElem?_map, List.getElem?_eq_getElem hi, List.getElem?_eq_getElem
         (Nat.lt_trans hji hi), hxi, heq])

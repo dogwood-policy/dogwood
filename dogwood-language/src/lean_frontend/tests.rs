@@ -421,19 +421,16 @@ fn a_frontend_the_build_cannot_run_is_rejected_without_the_feature() {
 
 // ─── Escaping ───────────────────────────────────────────────────────────
 
-/// The characters at which Rust's escaping changes: each scalar value where
-/// `char::escape_debug` (which escapes a character that is not printable or
-/// extends a grapheme) or a string's `escape_debug` after its first character
-/// (which escapes one that is not printable) starts or stops writing `\u{…}`,
-/// with its neighbours. The Lean frontend's tables decide exactly these.
+/// The characters at which Dogwood's escaping changes: each scalar value where
+/// [`crate::escape::escape_debug`] starts or stops writing `\u{…}`, with its
+/// neighbours. The Lean frontend's tables decide exactly these.
 fn escape_boundaries() -> Vec<char> {
-    let unicode = |c: char| c.escape_debug().to_string().starts_with("\\u{");
-    let after_first = |c: char| format!("a{c}").escape_debug().to_string()[1..].starts_with("\\u{");
+    let unicode = |c: char| crate::escape::escape_debug(&c.to_string()).starts_with("\\u{");
     let mut out = std::collections::BTreeSet::new();
-    let mut previous = (false, false);
+    let mut previous = false;
     for x in 0..=0x10ffffu32 {
         let Some(c) = char::from_u32(x) else { continue };
-        let now = (unicode(c), after_first(c));
+        let now = unicode(c);
         if now != previous {
             for y in [x.saturating_sub(1), x, x + 1] {
                 out.extend(char::from_u32(y));
@@ -457,24 +454,32 @@ fn literal(chars: &[char], pattern: bool) -> String {
         .collect()
 }
 
-const ESCAPE_PROVIDERS: &str = r#"{
-  "availableProviders": {
-    "Strings::Matches": {
-      "argumentTypes": [{ "paramType": "string" }, { "paramType": "string" }],
-      "outputType": {
-        "paramType": "record",
-        "fields": { "matched": { "paramType": "bool" } },
-        "required": ["matched"]
-      }
-    }
-  }
-}"#;
+/// The provider of the escaping rules, `Strings::Matches`, whose output record
+/// has, besides `matched`, an optional field named `chars` (which the provider
+/// leaf's Cedar type, and so its rule's revision, prints).
+fn escape_providers(chars: &[char]) -> crate::ProviderDeclarations {
+    let name: String = chars.iter().collect();
+    let declarations = serde_json::json!({
+        "availableProviders": {
+            "Strings::Matches": {
+                "argumentTypes": [{ "paramType": "string" }, { "paramType": "string" }],
+                "outputType": {
+                    "paramType": "record",
+                    "fields": { "matched": { "paramType": "bool" }, name: { "paramType": "string" } },
+                    "required": ["matched"]
+                }
+            }
+        }
+    });
+    crate::ProviderDeclarations::from_json(&declarations.to_string()).unwrap()
+}
 
 /// Lower, in shadow mode (which fails on any difference of the lowered sets, and
 /// panics on one of their identity values), rules that print `chars` as Cedar
 /// does: in a string, a pattern, an entity id, an attribute name, an annotation,
-/// and a provider argument (which a rule's revision prints with `{:?}`), each
-/// chunk of the characters first in a string and after another character.
+/// a provider argument (which a rule's revision prints with `escape::debug_str`)
+/// and the name of a field of the provider's output, each chunk of the
+/// characters first in a string and after another character.
 fn escaping_agrees_on(chars: &[char]) {
     let mut policy = String::new();
     for chunk in chars.chunks(512) {
@@ -489,7 +494,7 @@ fn escaping_agrees_on(chars: &[char]) {
         ));
     }
     let schema = schema();
-    let declarations = crate::ProviderDeclarations::from_json(ESCAPE_PROVIDERS).unwrap();
+    let declarations = escape_providers(chars);
     let lowered = |f| {
         let service = ServiceSchema::builder()
             .frontend(f)
@@ -511,17 +516,11 @@ fn escaping_agrees_on(chars: &[char]) {
         let chunk = chars.chunks(512).nth(k).unwrap_or_default();
         panic!(
             "the Rust and Lean frontends print the strings of rule {k} (code points U+{:04X} to \
-             U+{:04X}) differently. The Lean frontend escapes with the Unicode tables of Rust {} \
-             (dogwood-lean/Dogwood/Frontend/UnicodeTables.lean), and this crate is compiled with \
-             Rust {}. Regenerate the tables for this compiler: set RUST_VERSION in \
-             dogwood-lean/scripts/gen_unicode_tables.py to its release, and run \
-             `scripts/gen_unicode_tables.py --verify` in dogwood-lean/ with its rustc on PATH. \
-             Until then, `scripts/gen_unicode_tables.py --changes <toolchain>` lists the \
-             characters the two releases escape differently, which this test leaves out.",
+             U+{:04X}) differently, though both escape with Dogwood's tables \
+             (dogwood-language/src/escape/unicode_tables.rs and \
+             dogwood-lean/Dogwood/Frontend/UnicodeTables.lean)",
             chunk.first().map_or(0, |&c| u32::from(c)),
             chunk.last().map_or(0, |&c| u32::from(c)),
-            env!("DOGWOOD_LEAN_TABLES_RUST"),
-            env!("DOGWOOD_LEAN_RUSTC"),
         );
     }
     // Shadow mode compares every other observable, and fails on a difference.
@@ -531,7 +530,7 @@ fn escaping_agrees_on(chars: &[char]) {
 
 #[test]
 fn escaping_agrees_at_every_boundary_of_the_unicode_tables() {
-    let chars = without_release_changes(escape_boundaries());
+    let chars = escape_boundaries();
     assert!(chars.len() > 3000, "{} boundary characters", chars.len());
     escaping_agrees_on(&chars);
 }
@@ -540,92 +539,10 @@ fn escaping_agrees_at_every_boundary_of_the_unicode_tables() {
 #[test]
 #[ignore]
 fn escaping_agrees_on_every_scalar_value() {
-    let chars = without_release_changes((0..=0x10ffffu32).filter_map(char::from_u32).collect());
+    let chars: Vec<char> = (0..=0x10ffffu32).filter_map(char::from_u32).collect();
     for block in chars.chunks(1 << 15) {
         escaping_agrees_on(block);
     }
-}
-
-/// The scalar values two Rust releases' `escape_debug` writes differently, from
-/// `escape_changes.txt` (written by `dogwood-lean/scripts/gen_unicode_tables.py --changes`).
-const ESCAPE_CHANGES: &str = include_str!("escape_changes.txt");
-
-/// How `escape_debug` writes `c`, in the classes of [`ESCAPE_CHANGES`]: `u`, as `\u{…}`
-/// wherever it is; `g`, as `\u{…}` at the start of a string only; `-`, as itself.
-fn escape_class(c: char) -> char {
-    let unicode = c.escape_debug().to_string().starts_with("\\u{");
-    let after_first = format!("a{c}").escape_debug().to_string()[1..].starts_with("\\u{");
-    match (unicode, after_first) {
-        (true, true) => 'u',
-        (true, false) => 'g',
-        (false, false) => '-',
-        (false, true) => panic!("U+{:04X} is escaped after a character only", u32::from(c)),
-    }
-}
-
-/// The ranges of [`ESCAPE_CHANGES`] when it lists the releases `tables` and `rustc` (in
-/// either order), each with the class of its scalar values in `rustc`; `None` otherwise.
-fn release_changes(tables: &str, rustc: &str) -> Option<Vec<(std::ops::Range<u32>, char)>> {
-    let mut lines = ESCAPE_CHANGES
-        .lines()
-        .filter(|l| !l.is_empty() && !l.starts_with('#'));
-    let releases: Vec<&str> = lines.next()?.split_whitespace().collect();
-    let rustc_is_second = match releases[..] {
-        ["releases", a, b] if (a, b) == (tables, rustc) => true,
-        ["releases", a, b] if (a, b) == (rustc, tables) => false,
-        _ => return None,
-    };
-    let hex = |s: &str| u32::from_str_radix(s, 16).expect("a hexadecimal code point");
-    Some(
-        lines
-            .map(|l| match l.split_whitespace().collect::<Vec<_>>()[..] {
-                [lo, hi, a, b] => {
-                    let class = if rustc_is_second { b } else { a };
-                    (hex(lo)..hex(hi), class.chars().next().unwrap())
-                }
-                _ => panic!("escape_changes.txt: malformed line `{l}`"),
-            })
-            .collect(),
-    )
-}
-
-/// `chars`, without the scalar values whose escaping differs between the Rust release of the
-/// Lean frontend's Unicode tables and the compiler's, when the two differ and
-/// [`ESCAPE_CHANGES`] lists those releases. The two frontends print these characters
-/// differently by construction (each with its release's tables) until the tables are
-/// regenerated for the compiler: leaving them out keeps a toolchain upgrade from failing every
-/// test run of the crate until then. The compiler must write each one as the file says: a file
-/// that does not describe the compiler fails here.
-fn without_release_changes(chars: Vec<char>) -> Vec<char> {
-    let (tables, rustc) = (env!("DOGWOOD_LEAN_TABLES_RUST"), env!("DOGWOOD_LEAN_RUSTC"));
-    if tables == rustc {
-        return chars;
-    }
-    let Some(changes) = release_changes(tables, rustc) else {
-        // `escaping_agrees_on` fails on the first difference, and names both releases.
-        return chars;
-    };
-    for (range, class) in &changes {
-        for c in range.clone().filter_map(char::from_u32) {
-            assert_eq!(
-                escape_class(c),
-                *class,
-                "dogwood-language/src/lean_frontend/escape_changes.txt says Rust {rustc} writes \
-                 U+{:04X} as `{class}`, and this compiler does not: regenerate it with \
-                 `scripts/gen_unicode_tables.py --changes <toolchain>` in dogwood-lean/",
-                u32::from(c),
-            );
-        }
-    }
-    let changed = |c: &char| changes.iter().any(|(r, _)| r.contains(&u32::from(*c)));
-    let left_out = chars.iter().filter(|c| changed(c)).count();
-    eprintln!(
-        "warning: the Lean frontend's Unicode tables are Rust {tables}'s and this crate is \
-         compiled with Rust {rustc}: the comparison of the frontends leaves out the characters \
-         the two releases escape differently (escape_changes.txt; {left_out} here); regenerate \
-         the tables for Rust {rustc} to compare them again"
-    );
-    chars.into_iter().filter(|c| !changed(c)).collect()
 }
 
 // ─── Identity values in shadow mode ─────────────────────────────────────

@@ -65,7 +65,7 @@ pub struct DecisionLeafMap {
 }
 
 impl DecisionLeafMap {
-    /// Build a map from the inputs supplied to [`TemporalEngine::prepare`].
+    /// Build a map from the inputs supplied to [`TemporalEngine::prepare`](crate::TemporalEngine::prepare).
     ///
     /// Relativized and non-relativized leaves produce the same map because
     /// relativization does not change leaf ids or action scopes.

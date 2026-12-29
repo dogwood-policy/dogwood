@@ -8,4 +8,5 @@ import Dogwood.Thm.Frontend.Relativization
 import Dogwood.Thm.Frontend.CedarPrint
 import Dogwood.Thm.Frontend.Driver
 import Dogwood.Thm.Frontend.SchemaJson
+import Dogwood.Thm.Frontend.Sha256
 import Dogwood.Thm.Frontend.Pipeline

@@ -65,7 +65,8 @@ its conjuncts, nor of the conjuncts of the nested chains, passes a left-to-right
 (`Dogwood.Thm.Frontend.Macros.Examples.interleaved_rejected`). A left-to-right check is sound for
 this definition but not complete, even up to the order of conjuncts.
 
-`Dogwood.Eval.safeB` decides safety (`Dogwood.Thm.safeB_iff`).
+`Dogwood.Eval.safeB` decides safety (`Dogwood.Thm.safeB_iff`). `Dogwood.Eval.Fast.fastIsSafeB`
+decides `Formula.IsSafe`, a leaf's safety, in near-linear time (`Dogwood.Thm.Fast.fastIsSafeB_iff`).
 -/
 
 namespace Dogwood.Spec.Temporal

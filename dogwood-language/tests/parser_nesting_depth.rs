@@ -566,7 +566,13 @@ fn a_chain_at_the_limit_is_accepted_on_a_small_stack() {
 
     // The operand is chosen so the chain is `true`: a policy that is `false`
     // for every request is rejected as impossible.
-    let bangs = |n: usize| format!("{}{}", "!".repeat(n), if n % 2 == 0 { "true" } else { "false" });
+    let bangs = |n: usize| {
+        format!(
+            "{}{}",
+            "!".repeat(n),
+            if n.is_multiple_of(2) { "true" } else { "false" }
+        )
+    };
     assert_accepted(policy(&bangs(DEFAULT_MAX_DEPTH - 1)));
     assert_rejected(policy(&bangs(DEFAULT_MAX_DEPTH)), "parse", EXPR);
 

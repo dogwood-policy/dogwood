@@ -1,0 +1,39 @@
+// Two rules on a Refund, each with an ordering of two decimal literals:
+//
+//   - The permit rule needs `decimal("9.5") < decimal("10.25")`, which holds.
+//     As text, "9.5" sorts after "10.25".
+//   - The forbid rule needs `decimal("50.0") < decimal("50.00")`, which does
+//     not hold, because the values are equal. As text, "50.0" sorts before
+//     "50.00".
+//
+// Each rule also needs a Charge by the same user in the last hour, so that
+// its condition depends on the history. A text comparison would deny every
+// Refund.
+// No rule permits a Charge, so each Charge decides false.
+//
+//   trace_1: Charge, then Refund by the same user -> permit.
+//   trace_2: the only Charge is by another user -> deny.
+
+permit (
+    principal,
+    action == Drupe::Action::"Refund",
+    resource
+)
+when temporal {
+    formerly within 1h (
+        Drupe::Action::"Charge"::request{ input.user: context.input.user }
+        && decimal("9.5") < decimal("10.25")
+    )
+};
+
+forbid (
+    principal,
+    action == Drupe::Action::"Refund",
+    resource
+)
+when temporal {
+    formerly within 1h (
+        Drupe::Action::"Charge"::request{ input.user: context.input.user }
+        && decimal("50.0") < decimal("50.00")
+    )
+};

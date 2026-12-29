@@ -399,7 +399,7 @@ fn check_pins(
     let fields = event_fields(event, schema);
     let head = format!(
         "{}::{}",
-        crate::api::qualified_action_uid(&event.namespace, &event.action),
+        crate::api::action_uid_text(&event.namespace, &event.action),
         event.kind
     );
     for pin in &event.pins {
@@ -652,7 +652,7 @@ fn check_binding_fields(
             None => false,
         };
         if !ok {
-            let action = cedar_policy_core::ast::Eid::new(p.action.as_str()).escaped();
+            let action = crate::escape::escape_debug(p.action.as_str());
             errs.push(LeafError {
                 message: format!(
                     "argument `{}` of `{action}` expects `{}`, but binds the variable `{x}`, \

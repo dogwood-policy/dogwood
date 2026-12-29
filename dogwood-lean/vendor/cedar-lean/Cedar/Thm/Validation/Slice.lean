@@ -14,16 +14,21 @@
  limitations under the License.
 -/
 
-import Cedar.Spec
-import Cedar.Data
-import Cedar.Validation
-import Cedar.Thm.Validation.Typechecker
-import Cedar.Thm.Validation.Typechecker.Types
-import Cedar.Thm.Data.MapUnion
-import Cedar.Thm.Validation.Levels.CheckLevel
-import Cedar.Thm.Validation.Validator
+module
 
-import Cedar.Thm.Validation.Slice.Reachable
+public import Cedar.Spec
+public import Cedar.Data
+public import Cedar.Validation
+public import Cedar.Thm.Validation.Typechecker
+public import Cedar.Thm.Validation.Typechecker.Types
+public import Cedar.Thm.Data.MapUnion
+public import Cedar.Thm.Validation.Levels.CheckLevel
+public import Cedar.Thm.Validation.Validator
+
+public import Cedar.Thm.Validation.Slice.Reachable
+import all Cedar.Spec.Slice -- unfolds `Value.sliceEUIDs`, `EntityData.sliceEUIDs`, ...
+
+@[expose] public section
 
 namespace Cedar.Thm
 
@@ -31,13 +36,47 @@ open Cedar.Data
 open Cedar.Spec
 open Cedar.Validation
 
+theorem Value.sliceEUIDs_wf (v : Value) :
+  v.sliceEUIDs.WellFormed
+:= by
+  match v with
+  | .prim (.entityUID uid) => unfold Value.sliceEUIDs; exact Set.singleton_wf uid
+  | .prim (.bool _) | .prim (.int _) | .prim (.string _) | .set _ | .ext _ =>
+    unfold Value.sliceEUIDs; exact Set.empty_wf
+  | .record (Map.mk avs) =>
+    unfold Value.sliceEUIDs
+    rw [List.mapUnion₃_eq_mapUnion (λ e : (Attr × Value) => e.snd.sliceEUIDs)]
+    apply List.mapUnion_wf
+    intro av h
+    have := List.sizeOf_snd_lt_sizeOf_list h
+    exact Value.sliceEUIDs_wf av.snd
+termination_by sizeOf v
+decreasing_by simp only [Value.record.sizeOf_spec, Map.mk.sizeOf_spec]; omega
+
+theorem EntityData.sliceEUIDs_wf (ed : EntityData) :
+  ed.sliceEUIDs.WellFormed
+:= Set.union_wf
+    (List.mapUnion_wf λ v _ => Value.sliceEUIDs_wf v)
+    (List.mapUnion_wf λ v _ => Value.sliceEUIDs_wf v)
+
+theorem Request.sliceEUIDs_wf (r : Request) :
+  r.sliceEUIDs.WellFormed
+:= Set.union_wf (Set.make_wf _) (Value.sliceEUIDs_wf _)
+
 theorem slice_at_level_inner_well_formed {entities : Entities} {work : Set EntityUID} {n : Nat} :
+  work.WellFormed →
   (Entities.sliceAtLevel.sliceAtLevel entities work n).WellFormed
 := by
+  intro hwork
   unfold Entities.sliceAtLevel.sliceAtLevel
   split
   · exact Set.empty_wf
-  · simp only [Set.union_wf]
+  · exact Set.union_wf hwork
+      (List.mapUnion_wf λ ed _ => slice_at_level_inner_well_formed (EntityData.sliceEUIDs_wf ed))
+
+theorem slice_at_level_request_well_formed {entities : Entities} {request : Request} {n : Nat} :
+  (Entities.sliceAtLevel.sliceAtLevel entities request.sliceEUIDs n).WellFormed
+:= slice_at_level_inner_well_formed (Request.sliceEUIDs_wf _)
 
 theorem checked_eval_entity_in_slice  {n : Nat} {c c' : Capabilities} {tx : TypedExpr} {env : TypeEnv} {entities : Entities} {ed : EntityData}
   (hc : CapabilitiesInvariant c request entities)
@@ -56,11 +95,9 @@ theorem checked_eval_entity_in_slice  {n : Nat} {c c' : Capabilities} {tx : Type
   let eids := Entities.sliceAtLevel.sliceAtLevel entities request.sliceEUIDs (n + 1)
   let eds := eids.elts.filterMap (λ e => do some (e, ← Map.find? entities e))
   replace hmake : Map.mk eds = Map.make eds := by
-    have hsorted := eids.wf_iff_sorted.mp slice_at_level_inner_well_formed
+    have hsorted := eids.wf_iff_sorted.mp slice_at_level_request_well_formed
     have hsbfst : eds.SortedBy Prod.fst := List.filterMap_key_id_sortedBy_key hsorted
-    have hwf : (Map.mk eds).WellFormed := by
-      simpa [Map.wf_iff_sorted] using hsbfst
-    simpa [Map.WellFormed] using hwf
+    rw [Map.make_eq_mk_canonicalize, List.sortedBy_implies_canonicalize_eq hsbfst]
   rw [←hmake]
   exact Map.find?_filterMap_key_id hi
 

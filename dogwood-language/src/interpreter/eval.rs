@@ -662,15 +662,16 @@ fn eval_comparison(
     match op {
         CmpOp::Eq => l.dom_eq(&r),
         CmpOp::NotEq => !l.dom_eq(&r),
-        CmpOp::Lt | CmpOp::Le | CmpOp::Gt | CmpOp::Ge => match (l.as_int(), r.as_int()) {
-            (Some(a), Some(b)) => match op {
-                CmpOp::Lt => a < b,
-                CmpOp::Le => a <= b,
-                CmpOp::Gt => a > b,
-                CmpOp::Ge => a >= b,
+        // Two integers, or two decimals by value; any other pair is false.
+        CmpOp::Lt | CmpOp::Le | CmpOp::Gt | CmpOp::Ge => match l.order(&r) {
+            Some(o) => match op {
+                CmpOp::Lt => o.is_lt(),
+                CmpOp::Le => o.is_le(),
+                CmpOp::Gt => o.is_gt(),
+                CmpOp::Ge => o.is_ge(),
                 CmpOp::Eq | CmpOp::NotEq => unreachable!(),
             },
-            _ => false,
+            None => false,
         },
     }
 }

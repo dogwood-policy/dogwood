@@ -324,11 +324,13 @@ def raceAnswers (r : Nat) : Nat := r - 2
 /-- The cap, and a request limit of three an hour, are valid policy sets. -/
 theorem cap_valid : cap.Valid :=
   onePolicy_valid (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel)
+    (by rw [Dogwood.Thm.leafFindings_eq_isSafeB]; decide +kernel)
 
 theorem requestLimit_valid : (requestLimit hour 3).Valid :=
   onePolicy_valid (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
-    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel)
+    (by rw [Dogwood.Thm.leafFindings_eq_isSafeB]; decide +kernel)
 
 theorem raceTrace_nondecreasing : raceTrace.Nondecreasing := by
   simp [Trace.Nondecreasing, raceTrace]

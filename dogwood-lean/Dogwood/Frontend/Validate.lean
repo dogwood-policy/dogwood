@@ -82,6 +82,29 @@ def leafCtx (l : Lowered) (facts : List (String × List Dogwood.Spec.Temporal.Gu
   facts := (facts.lookup f.id).getD []
   declaredEnum := fragmentEnum l.augmentedSchema
 
+/-- `leafCtx`, with the target actions found by `targetEntries` (`action?` scans the schema's
+actions for each). -/
+def leafCtxImpl (l : Lowered) (facts : List (String × List Dogwood.Spec.Temporal.Guard))
+    (f : TemporalField) : LeafCtx :=
+  { schema := l.schema
+    events := l.eventSchema
+    cap := l.eventSchema.maxWindow.seconds
+    capText := renderWindow ⟨l.eventSchema.maxWindow.amount.toInt, l.eventSchema.maxWindow.unit⟩
+    horizonCap := l.eventSchema.maxHorizon.map (·.seconds)
+    horizonUnit := (l.eventSchema.maxHorizon.map (·.unit)).getD .hours
+    horizonCapText :=
+      (l.eventSchema.maxHorizon.map fun h => renderWindow ⟨h.amount.toInt, h.unit⟩).getD ""
+    targets := targetEntries l.schema f.targetActions
+    principal := f.principal
+    resource := f.resource
+    facts := (facts.lookup f.id).getD []
+    declaredEnum := fragmentEnum l.augmentedSchema }
+
+@[csimp]
+theorem leafCtx_eq_impl : @leafCtx = @leafCtxImpl := by
+  funext l facts f
+  simp only [leafCtx, leafCtxImpl, targetEntries_eq]
+
 /-- The leaves of the lowered set, in their specification form. -/
 def leafFormulas (l : Lowered) : Result (List (TemporalField × Formula)) :=
   l.temporal.mapM fun f =>

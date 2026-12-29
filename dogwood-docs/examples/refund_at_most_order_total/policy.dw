@@ -1,0 +1,18 @@
+// Forbid a Refund of more than the total of its order. The forbid finds an
+// Order request of the same agent with the same orderId in the last 24 hours
+// and binds its total. Then it compares the refund amount with that total.
+// Two decimals compare by value, so decimal("9.5") < decimal("10.25").
+//
+// The catch-all permit allows every other request. Thus it allows a refund
+// for an order that the agent did not place in the last 24 hours.
+
+permit (principal, action, resource);
+
+@id("refund_at_most_order_total")
+forbid (principal, action == Shop::Action::"Refund", resource)
+when temporal {
+    exists (total: decimal). (
+        formerly within 24h Shop::Action::"Order"::request{ input.orderId: context.input.orderId, input.total: total }
+        && context.input.amount > total
+    )
+};

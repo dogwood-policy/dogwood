@@ -147,7 +147,7 @@ and output fields as the request context. This requires the off-by-default
 `mcp-schema` feature:
 
 ```toml
-dogwood-language = { version = "1.2", features = ["mcp-schema"] }
+dogwood-language = { version = "1.3.0", features = ["mcp-schema"] }
 ```
 
 Then use the `PolicySchema::from_mcp_manifest` shortcut (layered on the
@@ -460,20 +460,19 @@ form:
   [`Validator::validate`] reports its findings.
 
 Strings, ids, patterns and provider arguments are printed (in the rules'
-text, and so in the revisions and the version hash, and in the messages) as
-Rust's `escape_debug` and `{:?}` print them, with the Unicode tables of the
-Rust release the crate builds with, Rust 1.98.1:
-`dogwood-lean/scripts/gen_unicode_tables.py` generates them from the
-toolchain's sources, pinned to that release (`RUST_VERSION`, recorded in the
-tables' file), and checks them against the toolchain (`--verify`). With the
-feature, the build script warns when the compiler is another release than the
-tables'; after a toolchain upgrade that changes what `escape_debug` escapes,
-the crate's test `escaping_agrees_at_every_boundary_of_the_unicode_tables`
-fails, naming both releases, until they are regenerated — unless
-`src/lean_frontend/escape_changes.txt` (from the script's `--changes`) lists
-the two releases: then the test leaves out the characters they escape
-differently, checks that the compiler escapes those as the file says, and
-warns.
+text, and so in the revisions and the version hash, and in the messages) with
+the escapes of Rust 1.100.1's `escape_debug` and `{:?}`, whatever Rust release
+builds the crate. The two frontends read the same tables of the characters
+written as `\u{…}`: `src/escape/unicode_tables.rs` and
+`dogwood-lean/Dogwood/Frontend/UnicodeTables.lean`, which
+`dogwood-lean/scripts/gen_unicode_tables.py` generates from the sources of Rust
+1.100.1 and checks against that toolchain (`--verify`). Cedar prints with the
+compiler's `escape_debug`, so the Rust frontend writes the string literals of
+Cedar's printing again with these escapes. A rule thus has one revision, and
+the frontends print one text for it, under every Rust release. Cedar's own
+objects and messages keep the compiler's escapes: the policies of
+[`as_cedar`](LoweredPolicySet::as_cedar) print with them, and shadow mode does
+not compare the text of Cedar's messages.
 
 **Testing in Lean mode.** `scripts/test-lean-mode.sh` runs the whole test suite
 with `DOGWOOD_FRONTEND=lean` and fails unless the failing tests are exactly
@@ -482,7 +481,7 @@ the span of Cedar's own diagnostics, the span of a finding inside a temporal
 leaf, or the source locations of the lowered Cedar policies. Each line names
 the test and the reason. In `shadow` mode the whole suite passes.
 
-**Building with the feature** needs a prebuilt archive, or Lean 4.34.0 (the
+**Building with the feature** needs a prebuilt archive, or Lean 4.36.0 (the
 version `dogwood-lean/lean-toolchain` pins; elan selects it) and the
 `dogwood-lean` sources of the repository. The archive sits next to its
 manifest, `libdogwood_lean_frontend.link`, which records the SHA-256 digests of
@@ -516,8 +515,9 @@ the Lean version. The build script:
   `dogwood-lean/scripts/vendor_deps.py` writes and checks the export), so that
   Lake fetches nothing; runs `lake build frontendFfi`; and merges the Lean
   frontend's library, Lean's `Init` and `Std` libraries (whole), the parts of
-  Lean's `Lean` library and of the Lean kernel they reach, the Lean runtime, and
-  their static dependencies into one archive. A dependency configured in
+  Lean's `Lean` library and of the Lean kernel they reach, the Lean runtime, the
+  members of Lean's CaDiCaL library that the runtime reaches, and their static
+  dependencies into one archive. A dependency configured in
   `lakefile.toml` (Batteries) is given the equivalent `lakefile.lean`, with which
   it is built, so that every package root has one;
 - finds the toolchain with `LEAN_SYSROOT`, else `lean --print-prefix` (its
@@ -548,7 +548,7 @@ this one directly can compile Lean modules of its own against that library and
 link them into the same process:
 
 - The crate declares `links = "dogwood_lean"`. Its build script prints
-  `lean=1`, `LEAN_VERSION` (`4.34.0`), `SOURCE_SHA256` (the digest of the Lean
+  `lean=1`, `LEAN_VERSION` (`4.36.0`), `SOURCE_SHA256` (the digest of the Lean
   sources the library was built from), `TOOLCHAIN` (the toolchain's prefix),
   `PACKAGES` (`DogwoodSpec=<dir>;Cedar=<dir>;batteries=<dir>`, the built Lake
   packages) and, from source, `CC` and `AR`; a dependent's build script reads

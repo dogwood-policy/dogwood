@@ -2,6 +2,7 @@ import Dogwood.Frontend.Types
 import Dogwood.Frontend.Conformance
 import Dogwood.Frontend.Balanced
 import Dogwood.Frontend.Cedarify.Targets
+import Std.Data.HashSet.Lemmas
 
 /-!
 # Cedarify (WP3)
@@ -675,6 +676,300 @@ def lowerPolicies (decls : Option ProviderDecls.Declarations) (enumNames : List 
   lowerPoliciesFrom decls enumNames distincter ids 0 ps
     { rules := [], st := ⟨"", 0, [], [], []⟩, ruleIds := [], ruleKeys := [], temporalRules := [],
       providerRules := [] }
+
+/-! ## A linear-time `lowerPolicies`
+
+`lowerPoliciesFrom` appends each rule to the rules lowered so far, looks its id up in their ids,
+indexes the stable ids by position, and lowers each rule in the state of all the rules before it,
+so that every hoisted field is appended to the fields of every earlier rule: lowering `n` rules
+takes time quadratic in `n`. `lowerPoliciesImpl` lowers each rule in a state of its own, which
+it may, because lowering only appends to the state's fields (`lowerPolicy_fresh`), and gathers
+the rules and their fields in arrays, with the ids seen so far in a hash set.
+`lowerPolicies_eq_impl` proves the two equal, and its `csimp` attribute makes the compiled code
+run `lowerPoliciesImpl`; `lowerPolicies` stays the definition the proofs are about. -/
+
+/-- `s` with the fields `cf`, `pf` and `es` before its own. -/
+def St.prepend (cf : List ContextField) (pf : List ProviderField) (es : List String) (s : St) :
+    St :=
+  { s with contextFields := cf ++ s.contextFields, providerFields := pf ++ s.providerFields,
+           specErrors := es ++ s.specErrors }
+
+section Frame
+
+variable (cf : List ContextField) (pf : List ProviderField) (es : List String)
+
+theorem hoistTemporal_prepend (env : Env) (t : Surface.Temporal.Block) (s : St) :
+    hoistTemporal env t (s.prepend cf pf es) =
+      ((hoistTemporal env t s).1, (hoistTemporal env t s).2.prepend cf pf es) := by
+  simp only [hoistTemporal, St.prepend]
+  split <;> simp [List.append_assoc]
+
+theorem hoistProvider_prepend (env : Env) (inv : Provider.Invocation)
+    (ms : List Provider.MethodCall) (s : St) :
+    hoistProvider env inv ms (s.prepend cf pf es) =
+      ((hoistProvider env inv ms s).1, (hoistProvider env inv ms s).2.prepend cf pf es) := by
+  simp only [hoistProvider, St.prepend]
+  split <;> simp [List.append_assoc]
+
+/-- A step after one that lowered in a prepended state lowers in a prepended state. -/
+theorem bind_prepend {α β : Type} (x : Result (α × St)) (k : α × St → Result (β × St))
+    (hk : ∀ p : α × St, k (p.1, p.2.prepend cf pf es) =
+      (k p).map fun q => (q.1, q.2.prepend cf pf es)) :
+    ((x.map fun p => (p.1, p.2.prepend cf pf es)) >>= k) =
+      (x >>= k).map fun q => (q.1, q.2.prepend cf pf es) := by
+  cases x with
+  | error e => rfl
+  | ok p => exact hk p
+
+mutual
+
+theorem lowerExpr_prepend (env : Env) : (e : Surface.Expr) → (s : St) →
+    lowerExpr env e (s.prepend cf pf es) =
+      (lowerExpr env e s).map fun p => (p.1, p.2.prepend cf pf es)
+  | ⟨k, sp⟩, s => lowerKind_prepend env sp k s
+
+theorem lowerKind_prepend (env : Env) (sp : Span) : (k : Surface.ExprKind) → (s : St) →
+    lowerKind env sp k (s.prepend cf pf es) =
+      (lowerKind env sp k s).map fun p => (p.1, p.2.prepend cf pf es)
+  | .lit _, _ => rfl
+  | .var _, _ => rfl
+  | .slot _, _ => rfl
+  | .extension t, s => by simp only [lowerKind, hoistTemporal_prepend]; rfl
+  | .unaryApp _ e, s => by
+    simp only [lowerKind]; rw [lowerExpr_prepend env e s]
+    exact bind_prepend cf pf es _ _ fun _ => rfl
+  | .binaryApp _ l r, s => by
+    simp only [lowerKind]; rw [lowerExpr_prepend env l s]
+    refine bind_prepend cf pf es _ _ fun p => ?_
+    dsimp only; rw [lowerExpr_prepend env r p.2]
+    exact bind_prepend cf pf es _ _ fun _ => rfl
+  | .getAttr e _, s => by
+    simp only [lowerKind]; rw [lowerExpr_prepend env e s]
+    exact bind_prepend cf pf es _ _ fun _ => rfl
+  | .hasAttr e _, s => by
+    simp only [lowerKind]; rw [lowerExpr_prepend env e s]
+    exact bind_prepend cf pf es _ _ fun _ => rfl
+  | .like e _, s => by
+    simp only [lowerKind]; rw [lowerExpr_prepend env e s]
+    exact bind_prepend cf pf es _ _ fun _ => rfl
+  | .is e _ none, s => by
+    simp only [lowerKind]; rw [lowerExpr_prepend env e s]
+    exact bind_prepend cf pf es _ _ fun _ => rfl
+  | .is e _ (some x), s => by
+    simp only [lowerKind]; rw [lowerExpr_prepend env e s]
+    refine bind_prepend cf pf es _ _ fun p => ?_
+    dsimp only; rw [lowerExpr_prepend env x p.2]
+    exact bind_prepend cf pf es _ _ fun _ => rfl
+  | .ite c t e, s => by
+    simp only [lowerKind]; rw [lowerExpr_prepend env c s]
+    refine bind_prepend cf pf es _ _ fun p => ?_
+    dsimp only; rw [lowerExpr_prepend env t p.2]
+    refine bind_prepend cf pf es _ _ fun q => ?_
+    dsimp only; rw [lowerExpr_prepend env e q.2]
+    exact bind_prepend cf pf es _ _ fun _ => rfl
+  | .set xs, s => by
+    simp only [lowerKind]; rw [lowerList_prepend env xs s]
+    exact bind_prepend cf pf es _ _ fun _ => rfl
+  | .record m, s => by
+    simp only [lowerKind]; rw [lowerRecord_prepend env m s]
+    exact bind_prepend cf pf es _ _ fun _ => rfl
+  | .call name args, s => by
+    simp only [lowerKind]
+    split
+    · cases toInvocation name args sp with
+      | error _ => rfl
+      | ok inv => simp only [bind, Except.bind, pure, Except.pure, hoistProvider_prepend]; rfl
+    · rfl
+  | .methodCall recv m args, s => by
+    simp only [lowerKind]
+    cases peel ⟨.methodCall recv m args, sp⟩ with
+    | error _ => rfl
+    | ok r =>
+      cases r with
+      | none => rfl
+      | some p =>
+        obtain ⟨accs, inv⟩ := p
+        simp only [bind, Except.bind]
+        split
+        · rfl
+        · simp only [pure, Except.pure, hoistProvider_prepend]; rfl
+  | .paramRef _, _ => rfl
+
+theorem lowerList_prepend (env : Env) : (xs : List Surface.Expr) → (s : St) →
+    lowerList env xs (s.prepend cf pf es) =
+      (lowerList env xs s).map fun p => (p.1, p.2.prepend cf pf es)
+  | [], _ => rfl
+  | x :: xs, s => by
+    simp only [lowerList]; rw [lowerExpr_prepend env x s]
+    refine bind_prepend cf pf es _ _ fun p => ?_
+    dsimp only; rw [lowerList_prepend env xs p.2]
+    exact bind_prepend cf pf es _ _ fun _ => rfl
+
+theorem lowerRecord_prepend (env : Env) : (xs : List (String × Surface.Expr)) → (s : St) →
+    lowerRecord env xs (s.prepend cf pf es) =
+      (lowerRecord env xs s).map fun p => (p.1, p.2.prepend cf pf es)
+  | [], _ => rfl
+  | (_, x) :: xs, s => by
+    simp only [lowerRecord]; rw [lowerExpr_prepend env x s]
+    refine bind_prepend cf pf es _ _ fun p => ?_
+    dsimp only; rw [lowerRecord_prepend env xs p.2]
+    exact bind_prepend cf pf es _ _ fun _ => rfl
+
+end
+
+theorem lowerClauses_prepend (env : Env) : (cs : List Surface.Cond) → (s : St) →
+    lowerClauses env cs (s.prepend cf pf es) =
+      (lowerClauses env cs s).map fun p => (p.1, p.2.prepend cf pf es)
+  | [], _ => rfl
+  | c :: cs, s => by
+    simp only [lowerClauses]; rw [lowerExpr_prepend cf pf es env c.body s]
+    refine bind_prepend cf pf es _ _ fun p => ?_
+    dsimp only; rw [lowerClauses_prepend env cs p.2]
+    exact bind_prepend cf pf es _ _ fun _ => rfl
+
+theorem lowerPolicy_prepend (decls : Option ProviderDecls.Declarations)
+    (enumNames : List (String × String)) (key id : String) (p : Surface.Policy) (s : St) :
+    lowerPolicy decls enumNames key id p (s.prepend cf pf es) =
+      (lowerPolicy decls enumNames key id p s).map fun q => (q.1, q.2.prepend cf pf es) := by
+  simp only [lowerPolicy]
+  have : { s.prepend cf pf es with key, ordinal := 0 } =
+      ({ s with key, ordinal := 0 } : St).prepend cf pf es := rfl
+  rw [this, lowerClauses_prepend]
+  exact bind_prepend cf pf es _ _ fun _ => by dsimp only; split <;> rfl
+
+end Frame
+
+/-- Lowering a rule in a state is lowering it in the empty state, with the state's fields
+before the rule's own: lowering only appends to the fields, and sets the key and the ordinal
+itself. -/
+theorem lowerPolicy_fresh (decls : Option ProviderDecls.Declarations)
+    (enumNames : List (String × String)) (key id : String) (p : Surface.Policy) (s : St) :
+    lowerPolicy decls enumNames key id p s =
+      (lowerPolicy decls enumNames key id p ⟨"", 0, [], [], []⟩).map fun q =>
+        (q.1, q.2.prepend s.contextFields s.providerFields s.specErrors) := by
+  have hs : s = (⟨s.key, s.ordinal, [], [], []⟩ : St).prepend s.contextFields s.providerFields
+      s.specErrors := by
+    cases s; simp [St.prepend]
+  conv => lhs; rw [hs]
+  rw [lowerPolicy_prepend]
+  rfl
+
+/-- `ruleId`, with the stable ids in an array. -/
+def ruleIdArr (distincter : Option String) (ids : Option (Array String)) (i : Nat) : String :=
+  match ids with
+  | some ids =>
+    let id := ids.getD i (ruleKey distincter i)
+    match distincter with
+    | some d => d ++ "/" ++ id
+    | none => id
+  | none => ruleKey distincter i
+
+theorem ruleIdArr_eq (distincter : Option String) (ids : Option (List String)) (i : Nat) :
+    ruleIdArr distincter (ids.map List.toArray) i = ruleId distincter ids i := by
+  cases ids with
+  | none => rfl
+  | some ids =>
+    have : ids.toArray.getD i (ruleKey distincter i) = ids.getD i (ruleKey distincter i) := by
+      simp only [Array.getD, List.getD_eq_getElem?_getD, List.size_toArray]
+      by_cases h : i < ids.length <;> simp [h]
+    simp only [ruleIdArr, ruleId, Option.map, this]
+
+/-- The rules lowered so far, as `lowerPoliciesImpl` accumulates them. -/
+structure PoliciesAcc where
+  rules : Array RuleOut := #[]
+  ruleIds : Array String := #[]
+  seen : Std.HashSet String := {}
+  ruleKeys : Array String := #[]
+  contextFields : Array ContextField := #[]
+  providerFields : Array ProviderField := #[]
+  specErrors : Array String := #[]
+  temporalRules : Array Nat := #[]
+  providerRules : Array Nat := #[]
+  key : String := ""
+  ordinal : Nat := 0
+
+/-- The rules an accumulator stands for. -/
+def PoliciesAcc.toRules (a : PoliciesAcc) : Rules :=
+  { rules := a.rules.toList,
+    st := ⟨a.key, a.ordinal, a.contextFields.toList, a.providerFields.toList, a.specErrors.toList⟩,
+    ruleIds := a.ruleIds.toList, ruleKeys := a.ruleKeys.toList,
+    temporalRules := a.temporalRules.toList, providerRules := a.providerRules.toList }
+
+/-- `lowerPoliciesFrom`, each rule lowered in a state of its own. -/
+def lowerPoliciesImplFrom (decls : Option ProviderDecls.Declarations)
+    (enumNames : List (String × String)) (distincter : Option String) (ids : Option (Array String)) :
+    Nat → List Surface.Policy → PoliciesAcc → Result PoliciesAcc
+  | _, [], acc => .ok acc
+  | i, p :: ps, acc => do
+    let key := ruleKey distincter i
+    let id := ruleIdArr distincter ids i
+    let (r, s) ← lowerPolicy decls enumNames key id p ⟨"", 0, [], [], []⟩
+    if acc.seen.contains id then
+      throw (err s!"duplicate policy id `{id}`: duplicate template or policy id `{id}`" none)
+    let acc : PoliciesAcc := {
+      rules := acc.rules.push r, ruleIds := acc.ruleIds.push id, seen := acc.seen.insert id,
+      ruleKeys := acc.ruleKeys.push key,
+      contextFields := acc.contextFields ++ s.contextFields,
+      providerFields := acc.providerFields ++ s.providerFields,
+      specErrors := acc.specErrors ++ s.specErrors,
+      temporalRules := acc.temporalRules ++ List.replicate s.contextFields.length i,
+      providerRules := acc.providerRules ++ List.replicate s.providerFields.length i,
+      key := s.key, ordinal := s.ordinal }
+    lowerPoliciesImplFrom decls enumNames distincter ids (i + 1) ps acc
+
+/-- `lowerPolicies`, in time linear in the rules and their fields. -/
+def lowerPoliciesImpl (decls : Option ProviderDecls.Declarations)
+    (enumNames : List (String × String)) (distincter : Option String) (ids : Option (List String))
+    (ps : List Surface.Policy) : Result Rules :=
+  (lowerPoliciesImplFrom decls enumNames distincter (ids.map List.toArray) 0 ps {}).map
+    PoliciesAcc.toRules
+
+/-- An accumulator stands for lowered rules: the same rules and state, the ids in its set, and
+(as `lowerPoliciesFrom` keeps them) one rule index per hoisted field. -/
+def PoliciesAcc.Rel (a : PoliciesAcc) (r : Rules) : Prop :=
+  a.toRules = r ∧ (∀ x, a.seen.contains x = r.ruleIds.contains x) ∧
+    r.temporalRules.length = r.st.contextFields.length ∧
+    r.providerRules.length = r.st.providerFields.length
+
+theorem lowerPoliciesImplFrom_rel (decls : Option ProviderDecls.Declarations)
+    (enumNames : List (String × String)) (d : Option String) (ids : Option (List String)) :
+    (i : Nat) → (ps : List Surface.Policy) → (a : PoliciesAcc) → (r : Rules) → a.Rel r →
+    (lowerPoliciesImplFrom decls enumNames d (ids.map List.toArray) i ps a).map
+        PoliciesAcc.toRules = lowerPoliciesFrom decls enumNames d ids i ps r
+  | _, [], a, r, h => by
+    simp only [lowerPoliciesImplFrom, lowerPoliciesFrom, Except.map, h.1]
+  | i, p :: ps, a, r, h => by
+    obtain ⟨rfl, hs, ht, hp⟩ := h
+    simp only [lowerPoliciesImplFrom, lowerPoliciesFrom, ruleIdArr_eq]
+    rw [lowerPolicy_fresh decls enumNames (ruleKey d i) (ruleId d ids i) p a.toRules.st]
+    cases hl : lowerPolicy decls enumNames (ruleKey d i) (ruleId d ids i) p ⟨"", 0, [], [], []⟩ with
+    | error e => rfl
+    | ok q =>
+      obtain ⟨ro, s⟩ := q
+      simp only [Except.map, bind, Except.bind, hs]
+      by_cases hc : a.toRules.ruleIds.contains (ruleId d ids i) = true
+      · have hm : ruleId d ids i ∈ a.toRules.ruleIds := by simpa using hc
+        simp [hm, throw, throwThe, MonadExceptOf.throw]
+      · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+        apply lowerPoliciesImplFrom_rel decls enumNames d ids (i + 1) ps
+        obtain ⟨sk, so, scf, spf, ses⟩ := s
+        simp only [PoliciesAcc.toRules, St.prepend] at ht hp ⊢
+        refine ⟨?_, fun x => ?_, ?_, ?_⟩
+        · simp [PoliciesAcc.toRules, Array.toList_appendList, Array.toList_push]
+          simp only [Array.length_toList] at ht hp
+          omega
+        · rw [Std.HashSet.contains_insert, hs x]
+          simp only [PoliciesAcc.toRules, List.contains_append,
+            List.contains_cons, List.contains_nil, Bool.or_false]
+          cases h₁ : x == ruleId d ids i <;> cases h₂ : ruleId d ids i == x <;> simp_all [beq_iff_eq]
+        · simp [ht]
+        · simp [hp]
+
+@[csimp]
+theorem lowerPolicies_eq_impl : @lowerPolicies = @lowerPoliciesImpl := by
+  funext decls enumNames d ids ps
+  exact (lowerPoliciesImplFrom_rel decls enumNames d ids 0 ps {} _
+    ⟨rfl, fun _ => by simp [Std.HashSet.contains_empty, PoliciesAcc.toRules], rfl, rfl⟩).symm
 
 /-! ## The policy set -/
 

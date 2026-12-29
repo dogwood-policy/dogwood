@@ -1909,6 +1909,81 @@ mod tests {
             .unwrap_or_else(|| panic!("expansion unexpectedly succeeded"))
     }
 
+    // ─── Reserved names are never macro calls ────────────────────────
+
+    /// The temporal grammar's `reserved_call_name` rule, which keeps a
+    /// reserved name followed by `(` from parsing as a macro call, lists
+    /// exactly the names that cannot be defined as macros.
+    #[test]
+    fn reserved_call_names_match_reserved_macro_names() {
+        const GRAMMAR: &str = include_str!("../extension/temporal/grammar.pest");
+        let start = GRAMMAR
+            .find("reserved_call_name = @{")
+            .expect("the grammar defines `reserved_call_name`");
+        let rule = &GRAMMAR[start..];
+        let rule = &rule[..rule.find("~ !ident_char").expect("the rule ends in a word boundary")];
+        let in_grammar: std::collections::BTreeSet<&str> =
+            rule.split('"').skip(1).step_by(2).collect();
+        let reserved: std::collections::BTreeSet<&str> =
+            RESERVED_MACRO_NAMES.iter().copied().collect();
+        assert_eq!(
+            in_grammar, reserved,
+            "`reserved_call_name` in grammar.pest and RESERVED_MACRO_NAMES differ"
+        );
+    }
+
+    /// No reserved name followed by `(` parses as a macro call, in a
+    /// condition, as a call argument, or as a `def temporal` body. The list
+    /// test above compares names only; this one checks how the grammar
+    /// parses each of them (a name that is a prefix of another, such as
+    /// `for` of `formerly`, must not hide the longer one).
+    #[test]
+    fn no_reserved_name_parses_as_a_macro_call() {
+        use crate::extension::temporal::parse::{parse_condition, parse_macro_body};
+        for name in RESERVED_MACRO_NAMES {
+            let call = format!("name: \"{name}\"");
+            for src in [format!("{name}(x)"), format!("m({name}(1))")] {
+                if let Ok(c) = parse_condition(&src) {
+                    let s = format!("{c:?}");
+                    assert!(!s.contains(&call), "`{src}` parsed as a call: {s}");
+                }
+            }
+            let src = format!("{name}(?x)");
+            if let Ok(body) = parse_macro_body(&src, dogwood_syntax::DEFAULT_MAX_DEPTH) {
+                let s = format!("{body:?}");
+                assert!(!s.contains(&call), "body `{src}` parsed as a call: {s}");
+            }
+        }
+    }
+
+    #[test]
+    fn tp_only_temporal_macro_expands_to_tp() {
+        let ps = must_expand(
+            r#"
+            def temporal at(?t) { tp(?t) };
+            forbid (principal, action == App::Action::"Login", resource)
+            when temporal { exists (t: Timepoint). formerly within 5s at(t) };
+            "#,
+        );
+        let s = format!("{:?}", ps.policies[0]);
+        assert!(s.contains("Tp {"), "{s}");
+        assert!(!s.contains("Call("), "{s}");
+    }
+
+    #[test]
+    fn decimal_literal_argument_is_substituted() {
+        let ps = must_expand(
+            r#"
+            def temporal paid(?a) { App::Action::"Pay"::request{ input.amt: ?a } };
+            forbid (principal, action, resource)
+            when temporal { formerly within 5s paid(decimal("1.50")) };
+            "#,
+        );
+        let s = format!("{:?}", ps.policies[0]);
+        assert!(s.contains(r#"Decimal("1.50")"#), "{s}");
+        assert!(!s.contains("Call("), "{s}");
+    }
+
     // ─── Positive: cedar macros ─────────────────────────────────────
 
     #[test]

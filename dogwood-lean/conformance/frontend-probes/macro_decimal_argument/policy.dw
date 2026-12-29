@@ -1,0 +1,8 @@
+// A `decimal("…")` literal as a `def temporal` macro argument: a decimal term, not a call to a
+// macro named `decimal`, so expansion substitutes it into the predicate field (with and without
+// a space before its parenthesis).
+def temporal paid(?a) { Drupe::Action::"Pay"::request{ input.amt: ?a } };
+forbid (principal, action == Drupe::Action::"Pay", resource)
+when { temporal { formerly within 1h paid(decimal("1.50")) } };
+forbid (principal, action == Drupe::Action::"Pay", resource)
+when { temporal { formerly within 1h paid(decimal ("2.00")) } };

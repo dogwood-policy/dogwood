@@ -1,4 +1,5 @@
 import Dogwood.Frontend.Conformance
+import Dogwood.Frontend.Index
 import Dogwood.Frontend.Escape
 
 /-!
@@ -53,11 +54,11 @@ def actionUidOf (ns id : String) : EntityUID :=
   ⟨parseEntityType (if ns.isEmpty then "Action" else ns ++ "::Action"), id⟩
 
 /-- An action uid as the crate renders an action reference in a diagnostic: Cedar's text of the
-uid, its id escaped (`EntityUID`'s `Display`, `Eid::escaped`). -/
+uid, its id escaped by the crate's `escape::escape_debug`. -/
 def actionText (uid : EntityUID) : String :=
   nameText uid.ty ++ "::\"" ++ Escape.strEscapeDebug uid.eid ++ "\""
 
-/-- An id as the crate's diagnostics print it (`Eid::escaped`, Rust's `str::escape_debug`). -/
+/-- An id as the crate's diagnostics print it (`escape::escape_debug`). -/
 def escapedId (id : String) : String := Escape.strEscapeDebug id
 
 /-- The predicate form of an action, `Ns::id` (crate `schema_info::predicate_ref`): the namespace
@@ -133,6 +134,44 @@ def renderSort : Dogwood.Spec.Temporal.TType → String
 def action? (S : Schema) (ns id : String) : Option (EntityUID × ActionSchemaEntry) :=
   let uid := actionUidOf ns id
   (S.acts.find? uid).map (uid, ·)
+
+section ActionsIndex
+
+open scoped Dogwood.Frontend.Index
+
+/-- The schema's actions in a hash map, the first binding of each (as `Map.find?` finds it). -/
+def actionsIndex (S : Schema) : Std.HashMap EntityUID ActionSchemaEntry :=
+  Index.lookupIndex S.acts.toList
+
+/-- `action?`, in `actionsIndex`. -/
+def actionIn (m : Std.HashMap EntityUID ActionSchemaEntry) (ns id : String) :
+    Option (EntityUID × ActionSchemaEntry) :=
+  let uid := actionUidOf ns id
+  m[uid]?.map (uid, ·)
+
+theorem actionIn_eq (S : Schema) (ns id : String) :
+    actionIn (actionsIndex S) ns id = action? S ns id := by
+  simp only [actionIn, actionsIndex, Index.lookupIndex, action?, Index.map_find?_eq_foldl]
+
+/-- The schema's entries of the target actions `ts` that it declares, as
+`ts.filterMap fun (ns, id) => action? S ns id` finds them: looked up in `actionsIndex` when there
+are more than `Index.fewLookups` of them, so that a field with a few targets does not hash every
+action of the schema. -/
+def targetEntries (S : Schema) (ts : List (String × String)) :
+    List (EntityUID × ActionSchemaEntry) :=
+  if ts.length ≤ Index.fewLookups then ts.filterMap fun (ns, id) => action? S ns id
+  else
+    let m := actionsIndex S
+    ts.filterMap fun (ns, id) => actionIn m ns id
+
+theorem targetEntries_eq (S : Schema) (ts : List (String × String)) :
+    targetEntries S ts = ts.filterMap fun (ns, id) => action? S ns id := by
+  unfold targetEntries
+  split
+  · rfl
+  · simp only [actionIn_eq]
+
+end ActionsIndex
 
 /-- The attributes the entity type declares, when it is declared (an enum declares none). -/
 def entityAttrs? (S : Schema) (ety : EntityType) : Option RecordType :=

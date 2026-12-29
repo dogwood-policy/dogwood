@@ -1,7 +1,8 @@
 // Permit SellShares only when the recorded result settles to zero proceeds.
 // The new idea: `context.output` is *optional* (it exists only after the tool
 // resolves), so we guard the read with `context has output`, and we compare
-// the `proceeds` decimal with `==` since decimals support equality only.
+// the `proceeds` decimal with `==`, since in a Cedar expression `==` and `!=`
+// are the only operators on decimals.
 
 permit (
     principal,

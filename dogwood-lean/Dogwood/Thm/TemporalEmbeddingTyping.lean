@@ -3,17 +3,19 @@ import Dogwood.Thm.ScopeTyping
 
 
 /-!
-# Dogwood's typing of a temporal leaf is stricter than Cedar's
+# Dogwood's typing of a temporal leaf whose orderings compare `Long`s is stricter than Cedar's
 
 A Cedar expression of the translated fragment (`Dogwood.Thm.TemporalEmbedding`) whose translation
 is a well-typed temporal leaf is well-typed in Cedar too, in the same request environment, as a
 `Bool` (`typeOf_toTemporal`), given that every fact the leaf's typing uses is a capability of
-Cedar's (`CapsCover`): a `has` test Cedar's typing has seen. So Dogwood's typing accepts only
-expressions Cedar's accepts. The two typings agree term by term: Cedar types each translated term
-as Dogwood does, but for a `Bool` literal, which Cedar types as `True` or `False` (`CedarFits`).
-Only facts about optional attributes are used; Cedar's typing of a `has` test of an optional
-attribute records exactly that capability, and a fact about a required attribute is needed by
-neither typing.
+Cedar's, a `has` test Cedar's typing has seen (`CapsCover`), and that the translation's orderings
+are typed as `Long`s (`OrdersLongs`). Dogwood's typing also orders two `decimal`s, and Cedar's
+typing of `<` and `<=` rejects them. So, on translations whose orderings compare `Long`s,
+Dogwood's typing accepts only expressions Cedar's accepts. The two typings agree term by term:
+Cedar types each translated term as Dogwood does, but for a `Bool` literal, which Cedar types as
+`True` or `False` (`CedarFits`). Only facts about optional attributes are used; Cedar's typing of
+a `has` test of an optional attribute records exactly that capability, and a fact about a
+required attribute is needed by neither typing.
 
 For a valid policy set, this lifts to a rule (`validate_cedarVersion`): put the Cedar expression
 back in place of the leaf's hoisted attribute in the lowered rule, and Cedar's validation of the
@@ -23,12 +25,17 @@ a rule's scope admits each environment it passes (`admits_of_reaches`), its earl
 earn the capabilities of their facts (`caps_of_facts`), and replacing a condition keeps the rule
 typed (`typecheckPolicy_replace`).
 
-The inclusion is strict (`literal_eq_cedar`, `literal_eq_not_wellTyped`): Cedar's typing accepts a
-comparison of two literals of any types (it is constant), where Dogwood's asks that the two sides
-have the same type. Two other cases are known, outside this module's statement: an earlier
-condition that is `False` in a request environment makes Cedar skip the rest there, where Dogwood
-types a leaf in every environment the rule's scope admits; and Cedar keeps the capabilities of the
-left of an `||` whose right is `False`, where Dogwood's facts come only from `&&` and `has`.
+On such translations the inclusion is strict (`literal_eq_cedar`, `literal_eq_not_wellTyped`):
+Cedar's typing accepts a comparison of two literals of any types (it is constant), where Dogwood's
+asks that the two sides have the same type. Two other cases are known, outside this module's
+statement: an earlier condition that is `False` in a request environment makes Cedar skip the rest
+there, where Dogwood types a leaf in every environment the rule's scope admits; and Cedar keeps the
+capabilities of the left of an `||` whose right is `False`, where Dogwood's facts come only from
+`&&` and `has`.
+
+Where Cedar types each `<` and `<=` of the expression, the orderings of a well-typed translation
+are typed as `Long`s (`ordersLongs_toTemporal_of_typeOf`). Cedar's typing of the whole expression
+does not give this, because Cedar does not type `y` in `x && y` where it types `x` as `False`.
 -/
 
 namespace Dogwood.Thm
@@ -500,14 +507,15 @@ theorem typeOfEq_bool {t₁ t₂ : TypedExpr} {x y : Cedar.Spec.Expr} {τ₁ τ�
 theorem fits_int {ty : CedarType} (h : CedarFits ty (.cedar .int)) : ty = .int := by
   rcases h with h | ⟨_, _, h⟩ <;> simp_all
 
-/-- **Dogwood's typing is stricter than Cedar's.** A Cedar expression whose translation is a
-well-typed temporal leaf is well-typed in Cedar, in the same request environment, as a `Bool`,
-with capabilities that cover the leaf's facts. -/
+/-- **On translations whose orderings compare `Long`s, Dogwood's typing is stricter than
+Cedar's.** A Cedar expression whose translation is a well-typed temporal leaf, with its orderings
+typed as `Long`s, is well-typed in Cedar, in the same request environment, as a `Bool`, with
+capabilities that cover the leaf's facts. -/
 theorem typeOf_toTemporal :
     (e : Cedar.Spec.Expr) → (φ : Formula) → toTemporal e = some φ → φ.WellTyped C [] →
-      (c : Capabilities) → CapsCover C.env C.facts c →
+      OrdersLongs C φ → (c : Capabilities) → CapsCover C.env C.facts c →
       ∃ tx, typeOf e c C.env = .ok (tx, ∅) ∧ ∃ b, tx.typeOf = .bool b
-  | .binaryApp .eq x y, φ, hφ, hwt, c, hcap => by
+  | .binaryApp .eq x y, φ, hφ, hwt, _, c, hcap => by
     simp only [toTemporal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hφ
     obtain ⟨tx, htx, ty, hty, rfl⟩ := hφ
@@ -524,29 +532,28 @@ theorem typeOf_toTemporal :
       simp only [h₁, h₂, Except.bind_ok]
       simp only [Cedar.Validation.typeOfBinaryApp]
       exact he
-    | ord hord _ _ => exact absurd hord (by simp [CmpOp.IsOrder])
-  | .binaryApp .less x y, φ, hφ, hwt, c, hcap | .binaryApp .lessEq x y, φ, hφ, hwt, c, hcap => by
+    | ord hord _ _ | ordDecimal hord _ _ => exact absurd hord (by simp [CmpOp.IsOrder])
+  | .binaryApp .less x y, φ, hφ, _, hlong, c, hcap
+  | .binaryApp .lessEq x y, φ, hφ, _, hlong, c, hcap => by
     simp only [toTemporal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hφ
     obtain ⟨tx, htx, ty, hty, rfl⟩ := hφ
-    cases hwt with
-    | eq hord _ _ _ => exact absurd (by simp [CmpOp.IsOrder]) hord
-    | ord _ hx hy =>
-      obtain ⟨t₁, c₁, h₁, hf₁⟩ := typeOf_toTerm hcap x tx htx hx
-      obtain ⟨t₂, c₂, h₂, hf₂⟩ := typeOf_toTerm hcap y ty hty hy
-      exact ⟨_, by
-        rw [typeOf]
-        simp only [h₁, h₂, Except.bind_ok]
-        simp [Cedar.Validation.typeOfBinaryApp, fits_int hf₁, fits_int hf₂, Cedar.Validation.ok]
-        rfl, _, rfl⟩
-  | .and x y, φ, hφ, hwt, c, hcap => by
+    obtain ⟨hx, hy⟩ := hlong trivial
+    obtain ⟨t₁, c₁, h₁, hf₁⟩ := typeOf_toTerm hcap x tx htx hx
+    obtain ⟨t₂, c₂, h₂, hf₂⟩ := typeOf_toTerm hcap y ty hty hy
+    exact ⟨_, by
+      rw [typeOf]
+      simp only [h₁, h₂, Except.bind_ok]
+      simp [Cedar.Validation.typeOfBinaryApp, fits_int hf₁, fits_int hf₂, Cedar.Validation.ok]
+      rfl, _, rfl⟩
+  | .and x y, φ, hφ, hwt, hlong, c, hcap => by
     simp only [toTemporal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hφ
     obtain ⟨φx, hφx, φy, hφy, rfl⟩ := hφ
     cases hwt with
     | and hx hy =>
-      obtain ⟨t₁, h₁, b₁, hb₁⟩ := typeOf_toTemporal x φx hφx hx c hcap
-      obtain ⟨t₂, h₂, b₂, hb₂⟩ := typeOf_toTemporal y φy hφy hy (c ∪ ∅)
+      obtain ⟨t₁, h₁, b₁, hb₁⟩ := typeOf_toTemporal x φx hφx hx hlong.1 c hcap
+      obtain ⟨t₂, h₂, b₂, hb₂⟩ := typeOf_toTemporal y φy hφy hy hlong.2 (c ∪ ∅)
         (hcap.mono fun k hk => by simp [hk])
       rw [typeOf]
       simp only [h₁, Except.bind_ok]
@@ -558,10 +565,11 @@ theorem typeOf_toTemporal :
         simp only [h₂, Except.bind_ok, hb₂]
         cases b₂ <;> simp only [show (∅ : Capabilities) ∪ ∅ = ∅ from rfl] <;>
           exact ⟨_, rfl, _, rfl⟩
-  | .or x y, φ, hφ, hwt, c, hcap => by
+  | .or x y, φ, hφ, hwt, hlong, c, hcap => by
     simp only [toTemporal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hφ
     obtain ⟨φx, hφx, φy, hφy, rfl⟩ := hφ
+    simp only [OrdersLongs] at hlong
     cases hwt with
     | not h =>
       cases h with
@@ -570,8 +578,8 @@ theorem typeOf_toTemporal :
         | not hx =>
           cases hy with
           | not hy =>
-            obtain ⟨t₁, h₁, b₁, hb₁⟩ := typeOf_toTemporal x φx hφx hx c hcap
-            obtain ⟨t₂, h₂, b₂, hb₂⟩ := typeOf_toTemporal y φy hφy hy c hcap
+            obtain ⟨t₁, h₁, b₁, hb₁⟩ := typeOf_toTemporal x φx hφx hx hlong.1 c hcap
+            obtain ⟨t₂, h₂, b₂, hb₂⟩ := typeOf_toTemporal y φy hφy hy hlong.2 c hcap
             rw [typeOf]
             simp only [h₁, Except.bind_ok]
             unfold Cedar.Validation.typeOfOr
@@ -584,28 +592,28 @@ theorem typeOf_toTemporal :
             | anyBool =>
               simp only [h₂, Except.bind_ok, hb₂]
               cases b₂ <;> exact ⟨_, rfl, _, rfl⟩
-  | .unaryApp .not x, φ, hφ, hwt, c, hcap => by
+  | .unaryApp .not x, φ, hφ, hwt, hlong, c, hcap => by
     simp only [toTemporal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hφ
     obtain ⟨φx, hφx, rfl⟩ := hφ
     cases hwt with
     | not hx =>
-      obtain ⟨t₁, h₁, b₁, hb₁⟩ := typeOf_toTemporal x φx hφx hx c hcap
+      obtain ⟨t₁, h₁, b₁, hb₁⟩ := typeOf_toTemporal x φx hφx hx hlong c hcap
       rw [typeOf]
       simp only [h₁, Except.bind_ok]
       unfold Cedar.Validation.typeOfUnaryApp
       simp only [hb₁]
       exact ⟨_, rfl, _, rfl⟩
-  | .lit _, _, hφ, _, _, _ | .var _, _, hφ, _, _, _ | .ite .., _, hφ, _, _, _
-  | .unaryApp .neg _, _, hφ, _, _, _ | .unaryApp .isEmpty _, _, hφ, _, _, _
-  | .unaryApp (.like _) _, _, hφ, _, _, _ | .unaryApp (.is _) _, _, hφ, _, _, _
-  | .binaryApp .mem .., _, hφ, _, _, _ | .binaryApp .hasTag .., _, hφ, _, _, _
-  | .binaryApp .getTag .., _, hφ, _, _, _ | .binaryApp .add .., _, hφ, _, _, _
-  | .binaryApp .sub .., _, hφ, _, _, _ | .binaryApp .mul .., _, hφ, _, _, _
-  | .binaryApp .contains .., _, hφ, _, _, _ | .binaryApp .containsAll .., _, hφ, _, _, _
-  | .binaryApp .containsAny .., _, hφ, _, _, _ | .getAttr .., _, hφ, _, _, _
-  | .hasAttr .., _, hφ, _, _, _ | .extHasAttr .., _, hφ, _, _, _ | .set .., _, hφ, _, _, _
-  | .record .., _, hφ, _, _, _ | .call .., _, hφ, _, _, _ => by simp [toTemporal] at hφ
+  | .lit _, _, hφ, _, _, _, _ | .var _, _, hφ, _, _, _, _ | .ite .., _, hφ, _, _, _, _
+  | .unaryApp .neg _, _, hφ, _, _, _, _ | .unaryApp .isEmpty _, _, hφ, _, _, _, _
+  | .unaryApp (.like _) _, _, hφ, _, _, _, _ | .unaryApp (.is _) _, _, hφ, _, _, _, _
+  | .binaryApp .mem .., _, hφ, _, _, _, _ | .binaryApp .hasTag .., _, hφ, _, _, _, _
+  | .binaryApp .getTag .., _, hφ, _, _, _, _ | .binaryApp .add .., _, hφ, _, _, _, _
+  | .binaryApp .sub .., _, hφ, _, _, _, _ | .binaryApp .mul .., _, hφ, _, _, _, _
+  | .binaryApp .contains .., _, hφ, _, _, _, _ | .binaryApp .containsAll .., _, hφ, _, _, _, _
+  | .binaryApp .containsAny .., _, hφ, _, _, _, _ | .getAttr .., _, hφ, _, _, _, _
+  | .hasAttr .., _, hφ, _, _, _, _ | .extHasAttr .., _, hφ, _, _, _, _ | .set .., _, hφ, _, _, _, _
+  | .record .., _, hφ, _, _, _, _ | .call .., _, hφ, _, _, _, _ => by simp [toTemporal] at hφ
 
 end
 
@@ -631,7 +639,7 @@ theorem literal_eq_not_wellTyped (C : TypingCtx) :
     cases hr
     unfold EqCompatible at hc
     simp at hc
-  | ord hord _ _ => exact absurd hord (by simp [CmpOp.IsOrder])
+  | ord hord _ _ | ordDecimal hord _ _ => exact absurd hord (by simp [CmpOp.IsOrder])
 
 theorem toTemporal_literal_eq :
     toTemporal (.binaryApp .eq (.lit (.int 1)) (.lit (.string "a"))) =
@@ -1043,13 +1051,13 @@ theorem scopeAdmitsType_of_typeOf (hets : env.ets = A.ets)
     rw [typeOf] at h
     simp only [typeOfLit] at h
     split at h
-    · simp only [Cedar.Validation.ok, Except.bind_ok, typeOfBinaryApp, typeOfEq] at h
+    · simp only [Cedar.Validation.ok, typeOfBinaryApp, typeOfEq] at h
       cases hl : (CedarType.entity T ⊔ .entity uid.ty) with
       | some U =>
         have := lub_entity hl
         simp [scopeAdmitsType, this]
       | none =>
-        simp [TypedExpr.typeOf, hl, Cedar.Validation.ok] at h
+        simp [TypedExpr.typeOf, hl] at h
         obtain ⟨rfl, -⟩ := h
         exact absurd rfl hne
     · simp [Cedar.Validation.err] at h
@@ -1060,7 +1068,7 @@ theorem scopeAdmitsType_of_typeOf (hets : env.ets = A.ets)
     rw [typeOf] at h
     simp only [typeOfLit] at h
     split at h
-    · simp only [Cedar.Validation.ok, Except.bind_ok, typeOfBinaryApp, TypedExpr.typeOf,
+    · simp only [Cedar.Validation.ok, typeOfBinaryApp, TypedExpr.typeOf,
         typeOfInₑ, Cedar.Validation.actionUID?, Cedar.Validation.entityUID?] at h
       by_cases hd : env.descendentOf T uid.ty = true
       · simp only [scopeAdmitsType, Schema.memberOfType, ← hmaybe]
@@ -1071,15 +1079,14 @@ theorem scopeAdmitsType_of_typeOf (hets : env.ets = A.ets)
         · cases hf : A.ets.find? T <;> simp_all
       · exfalso
         rcases hT with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;>
-        · simp [hd, Cedar.Validation.actionUID?, Cedar.Validation.entityUID?] at h
+        · simp [hd] at h
           obtain ⟨rfl, -⟩ := h
           simp [TypedExpr.typeOf] at hne
     · simp [Cedar.Validation.err] at h
   | is ety =>
     simp only [Cedar.Spec.Scope.toExpr, Cedar.Spec.Var.isEntityType] at h
     rw [typeOf] at h
-    simp only [hvar, Except.bind_ok, typeOfUnaryApp, TypedExpr.typeOf, Cedar.Validation.ok,
-      Except.ok.injEq, Prod.mk.injEq] at h
+    simp only [hvar, Except.bind_ok, typeOfUnaryApp, TypedExpr.typeOf, Cedar.Validation.ok] at h
     obtain ⟨rfl, -⟩ := h
     simp only [TypedExpr.typeOf] at hne
     split at hne
@@ -1163,7 +1170,7 @@ open Cedar.Spec (EntityType)
 
 variable {A : Schema} {H : List (Attr × QualifiedType)} {env : TypeEnv}
 
-theorem augmentEnv_descendentOf (h : env ∈ A.environments) (a b : EntityUID) :
+theorem augmentEnv_descendentOf (_h : env ∈ A.environments) (a b : EntityUID) :
     (augmentEnv A H env).acts.descendentOf a b = A.acts.descendentOf a b := by
   simp only [augmentEnv, augment_acts]
   unfold ActionSchema.descendentOf
@@ -1315,6 +1322,8 @@ theorem wellTyped_toTemporal_mono (h : TypingCtxLE C C') :
       exact .eq hno (typed_toTerm_mono h x tx htx hx) (typed_toTerm_mono h y ty hty hy) hc
     | ord ho hx hy =>
       exact .ord ho (typed_toTerm_mono h x tx htx hx) (typed_toTerm_mono h y ty hty hy)
+    | ordDecimal ho hx hy =>
+      exact .ordDecimal ho (typed_toTerm_mono h x tx htx hx) (typed_toTerm_mono h y ty hty hy)
   | .and x y, φ, hφ, hwt => by
     simp only [toTemporal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hφ
@@ -1352,6 +1361,128 @@ theorem wellTyped_toTemporal_mono (h : TypingCtxLE C C') :
   | .binaryApp .containsAny .., _, hφ, _ | .getAttr .., _, hφ, _
   | .hasAttr .., _, hφ, _ | .extHasAttr .., _, hφ, _ | .set .., _, hφ, _
   | .record .., _, hφ, _ | .call .., _, hφ, _ => by simp [toTemporal] at hφ
+
+/-- The orderings of a translation are typed as `Long`s in `C'` where they are in `C`, as its typing
+is (`wellTyped_toTemporal_mono`). -/
+theorem ordersLongs_toTemporal_mono (h : TypingCtxLE C C') :
+    (e : Cedar.Spec.Expr) → (φ : Formula) → toTemporal e = some φ → OrdersLongs C φ →
+      OrdersLongs C' φ
+  | .binaryApp .eq x y, φ, hφ, hl | .binaryApp .less x y, φ, hφ, hl
+  | .binaryApp .lessEq x y, φ, hφ, hl => by
+    simp only [toTemporal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hφ
+    obtain ⟨tx, htx, ty, hty, rfl⟩ := hφ
+    exact fun ho => (hl ho).imp (typed_toTerm_mono h x tx htx) (typed_toTerm_mono h y ty hty)
+  | .and x y, φ, hφ, hl | .or x y, φ, hφ, hl => by
+    simp only [toTemporal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hφ
+    obtain ⟨φx, hφx, φy, hφy, rfl⟩ := hφ
+    simp only [OrdersLongs] at hl ⊢
+    exact ⟨ordersLongs_toTemporal_mono h x φx hφx hl.1, ordersLongs_toTemporal_mono h y φy hφy hl.2⟩
+  | .unaryApp .not x, φ, hφ, hl => by
+    simp only [toTemporal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hφ
+    obtain ⟨φx, hφx, rfl⟩ := hφ
+    exact ordersLongs_toTemporal_mono h x φx hφx hl
+  | .lit _, _, hφ, _ | .var _, _, hφ, _ | .ite .., _, hφ, _
+  | .unaryApp .neg _, _, hφ, _ | .unaryApp .isEmpty _, _, hφ, _
+  | .unaryApp (.like _) _, _, hφ, _ | .unaryApp (.is _) _, _, hφ, _
+  | .binaryApp .mem .., _, hφ, _ | .binaryApp .hasTag .., _, hφ, _
+  | .binaryApp .getTag .., _, hφ, _ | .binaryApp .add .., _, hφ, _
+  | .binaryApp .sub .., _, hφ, _ | .binaryApp .mul .., _, hφ, _
+  | .binaryApp .contains .., _, hφ, _ | .binaryApp .containsAll .., _, hφ, _
+  | .binaryApp .containsAny .., _, hφ, _ | .getAttr .., _, hφ, _
+  | .hasAttr .., _, hφ, _ | .extHasAttr .., _, hφ, _ | .set .., _, hφ, _
+  | .record .., _, hφ, _ | .call .., _, hφ, _ => by simp [toTemporal] at hφ
+
+/-- The `<` and `<=` comparisons under the `&&`, `||` and `!` of a Cedar expression, which
+`toTemporal` translates to temporal orderings. -/
+def cedarOrderings : Cedar.Spec.Expr → List Cedar.Spec.Expr
+  | .binaryApp .less x y => [.binaryApp .less x y]
+  | .binaryApp .lessEq x y => [.binaryApp .lessEq x y]
+  | .and x y | .or x y => cedarOrderings x ++ cedarOrderings y
+  | .unaryApp .not x => cedarOrderings x
+  | _ => []
+
+/-- **Where Cedar types each ordering of `e`, the orderings of its well-typed translation are
+typed as `Long`s.** Dogwood's typing accepts an ordering of two `Long`s or of two `decimal`s.
+Cedar's typing of `<` and `<=` accepts two `Long`s, two `datetime`s or two `duration`s. So an
+ordering that the two typings accept compares `Long`s. The hypothesis asks that Cedar types each
+ordering with capabilities that cover the leaf's facts (`CapsCover`).
+
+Cedar's typing of `e` as a whole does not give the hypothesis. Where Cedar types `x` as `False`,
+it types `x && y` as `False` and does not type `y`. Thus Cedar types
+`1 == 2 && decimal("1.0") < decimal("2.0")`, and Dogwood types its translation, but the translation
+orders two `decimal`s. Likewise, Cedar does not type `y` in `x || y` where it types `x` as `True`. -/
+theorem ordersLongs_toTemporal_of_typeOf :
+    (e : Cedar.Spec.Expr) → (φ : Formula) → toTemporal e = some φ → φ.WellTyped C [] →
+      (∀ o ∈ cedarOrderings e, ∃ c, CapsCover C.env C.facts c ∧ ∃ r, typeOf o c C.env = .ok r) →
+      OrdersLongs C φ
+  | .binaryApp .eq x y, φ, hφ, _, _ => by
+    simp only [toTemporal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hφ
+    obtain ⟨tx, htx, ty, hty, rfl⟩ := hφ
+    exact fun ho => absurd ho (by simp [CmpOp.IsOrder])
+  | .binaryApp .less x y, φ, hφ, hwt, hcedar
+  | .binaryApp .lessEq x y, φ, hφ, hwt, hcedar => by
+    simp only [toTemporal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hφ
+    obtain ⟨tx, htx, ty, hty, rfl⟩ := hφ
+    refine fun ho => ?_
+    cases hwt with
+    | eq hno _ _ _ => exact absurd ho hno
+    | ord _ hx hy => exact ⟨hx, hy⟩
+    | ordDecimal _ hx hy =>
+      obtain ⟨c, hcap, r, hr⟩ := hcedar _ (List.mem_singleton_self _)
+      obtain ⟨t₁, c₁, h₁, hf₁⟩ := typeOf_toTerm hcap x tx htx hx
+      obtain ⟨t₂, c₂, h₂, hf₂⟩ := typeOf_toTerm hcap y ty hty hy
+      have hd₁ : t₁.typeOf = .ext .decimal := by rcases hf₁ with h | ⟨_, _, h⟩ <;> simp_all
+      have hd₂ : t₂.typeOf = .ext .decimal := by rcases hf₂ with h | ⟨_, _, h⟩ <;> simp_all
+      rw [typeOf] at hr
+      simp [h₁, h₂, Cedar.Validation.typeOfBinaryApp, hd₁, hd₂, Cedar.Validation.err] at hr
+  | .and x y, φ, hφ, hwt, hcedar => by
+    simp only [toTemporal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hφ
+    obtain ⟨φx, hφx, φy, hφy, rfl⟩ := hφ
+    cases hwt with
+    | and hx hy =>
+      exact ⟨ordersLongs_toTemporal_of_typeOf x φx hφx hx
+          fun o ho => hcedar o (List.mem_append_left _ ho),
+        ordersLongs_toTemporal_of_typeOf y φy hφy hy
+          fun o ho => hcedar o (List.mem_append_right _ ho)⟩
+  | .or x y, φ, hφ, hwt, hcedar => by
+    simp only [toTemporal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hφ
+    obtain ⟨φx, hφx, φy, hφy, rfl⟩ := hφ
+    simp only [OrdersLongs]
+    cases hwt with
+    | not h =>
+      cases h with
+      | and hx hy =>
+        cases hx with
+        | not hx =>
+          cases hy with
+          | not hy =>
+            exact ⟨ordersLongs_toTemporal_of_typeOf x φx hφx hx
+                fun o ho => hcedar o (List.mem_append_left _ ho),
+              ordersLongs_toTemporal_of_typeOf y φy hφy hy
+                fun o ho => hcedar o (List.mem_append_right _ ho)⟩
+  | .unaryApp .not x, φ, hφ, hwt, hcedar => by
+    simp only [toTemporal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hφ
+    obtain ⟨φx, hφx, rfl⟩ := hφ
+    cases hwt with
+    | not hx => exact ordersLongs_toTemporal_of_typeOf x φx hφx hx hcedar
+  | .lit _, _, hφ, _, _ | .var _, _, hφ, _, _ | .ite .., _, hφ, _, _
+  | .unaryApp .neg _, _, hφ, _, _ | .unaryApp .isEmpty _, _, hφ, _, _
+  | .unaryApp (.like _) _, _, hφ, _, _ | .unaryApp (.is _) _, _, hφ, _, _
+  | .binaryApp .mem .., _, hφ, _, _ | .binaryApp .hasTag .., _, hφ, _, _
+  | .binaryApp .getTag .., _, hφ, _, _ | .binaryApp .add .., _, hφ, _, _
+  | .binaryApp .sub .., _, hφ, _, _ | .binaryApp .mul .., _, hφ, _, _
+  | .binaryApp .contains .., _, hφ, _, _ | .binaryApp .containsAll .., _, hφ, _, _
+  | .binaryApp .containsAny .., _, hφ, _, _ | .getAttr .., _, hφ, _, _
+  | .hasAttr .., _, hφ, _, _ | .extHasAttr .., _, hφ, _, _ | .set .., _, hφ, _, _
+  | .record .., _, hφ, _, _ | .call .., _, hφ, _, _ => by simp [toTemporal] at hφ
 end
 
 /-! ## The capabilities a rule's earlier conditions earn
@@ -1751,7 +1882,7 @@ theorem typeOf_and_caps {x y : Cedar.Spec.Expr} {c : Capabilities} {t : TypedExp
               simp [TypedExpr.typeOf] at hne
             | tt | anyBool =>
               simp only [Cedar.Validation.ok, Except.ok.injEq, Prod.mk.injEq] at h
-              exact ⟨tx, cx, ty, cy, by simp [hx], by simp [htx], by simp [hy], by simp [hty],
+              exact ⟨tx, cx, ty, cy, by simp, by simp [htx], by simp [hy], by simp [hty],
                 h.2.symm⟩
           | _ => rw [hty] at h; cases h
     | _ => rw [htx] at h; cases h
@@ -2053,7 +2184,7 @@ theorem checkEntities_toTerm {C : TypingCtx} (hets : S.ets = C.env.ets)
   | .var _, _, _, _, _ => by simp [checkEntities]
   | .call xfn xs, t, ht, τ, hty => by
     obtain ⟨s, rfl, rfl, rfl⟩ := toTerm_call ht
-    simp [checkEntities, List.forM, List.attach]
+    simp [checkEntities, List.attach]
   | .getAttr x a, t, ht, τ, hty => by
     have hx : ∀ {v : Var} {p : Path}, x = attrChainExpr v p → checkEntities S x = .ok () := by
       intro v p hx
@@ -2106,7 +2237,7 @@ theorem checkEntities_toTemporal {C : TypingCtx} (hets : S.ets = C.env.ets)
         checkEntities_toTerm hets hacts y ty hty hy, Except.bind_ok]
     cases hwt with
     | eq _ hx hy _ => exact h hx hy
-    | ord _ hx hy => exact h hx hy
+    | ord _ hx hy | ordDecimal _ hx hy => exact h hx hy
   | .and x y, φ, hφ, hwt => by
     simp only [toTemporal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hφ
@@ -2242,14 +2373,18 @@ def cedarVersion (q : Policy) (pre post : Conditions) (k : Cedar.Spec.ConditionK
 
 /-- **Dogwood's validity of a rule with a leaf gives Cedar's of its Cedar version, but for the
 impossible-policy check.** For a valid policy set, a rule whose condition is a temporal leaf, the
-translation of a Cedar expression `e`, and the rule's lowering: with the leaf's hoisted attribute
+translation of a Cedar expression `e` whose orderings are typed as `Long`s in every environment
+the rule admits (`OrdersLongs`), and the rule's lowering: with the leaf's hoisted attribute
 read replaced by `e`, Cedar's validation of the policy against the schema augmented at every
 action (`PolicySet.allAugmentedSchema`) succeeds, or reports the policy impossible (typed `False` in every environment). It never reports a type error
 or an undeclared entity. -/
 theorem validate_cedarVersion {P : PolicySet} (hv : P.Valid) {qs₁ qs₂ : Policies} {q : Policy}
     {pre post : Conditions} {k : Cedar.Spec.ConditionKind} {e : Cedar.Spec.Expr} {φ : Formula}
     (hφ : toTemporal e = some φ)
-    (hps : P.policies = qs₁ ++ q.withCondition pre ⟨k, .temporal φ⟩ post :: qs₂) :
+    (hps : P.policies = qs₁ ++ q.withCondition pre ⟨k, .temporal φ⟩ post :: qs₂)
+    (hlong : ∀ F, ((.inl φ : Leaf), F) ∈
+        (q.withCondition pre ⟨k, .temporal φ⟩ post).toExpr.leafFacts [] →
+      ∀ env ∈ P.envsOf q, OrdersLongs (P.typingCtx env F) φ) :
     ∃ j, (Policy.lowerFrom j (q.withCondition pre ⟨k, .temporal φ⟩ post)).1 ∈ P.lowered ∧
       (typecheckPolicyWithEnvironments typecheckPolicy
           (cedarVersion (q.withCondition pre ⟨k, .temporal φ⟩ post) pre post k e j)
@@ -2321,6 +2456,10 @@ theorem validate_cedarVersion {P : PolicySet} (hv : P.Valid) {qs₁ qs₂ : Poli
       (C' := P.typingCtx (augmentEnv P.actionSchema P.leafTypes env₀) F)
       ⟨rfl, augmentEnv_contains henv₀, rfl, rfl, fun _ _ h => augmentEnv_context_find? h, rfl⟩
       e φ hφ hwt₀
+    have hlong' := ordersLongs_toTemporal_mono (C := P.typingCtx env₀ F)
+      (C' := P.typingCtx (augmentEnv P.actionSchema P.leafTypes env₀) F)
+      ⟨rfl, augmentEnv_contains henv₀, rfl, rfl, fun _ _ h => augmentEnv_context_find? h, rfl⟩
+      e φ hφ (hlong F hmemF env₀ henvq)
     have hcov : CapsCover (augmentEnv P.actionSchema P.leafTypes env₀) F ca := by
       intro g hg y a hge
       rcases hF g hg with hg' | hg'
@@ -2344,7 +2483,7 @@ theorem validate_cedarVersion {P : PolicySet} (hv : P.Valid) {qs₁ qs₂ : Poli
           exact ((caps_of_facts _ db j' htyp hne).mono hsub) g hgd y a hge
         · simp [Condition.toExpr, Expr.facts] at hgd
     obtain ⟨te, hte, b, hb⟩ := typeOf_toTemporal
-      (C := P.typingCtx (augmentEnv P.actionSchema P.leafTypes env₀) F) e φ hφ hwt ca hcov
+      (C := P.typingCtx (augmentEnv P.actionSchema P.leafTypes env₀) F) e φ hφ hwt hlong' ca hcov
     cases k
     · exact ⟨te, b, hte, hb⟩
     · refine ⟨.unaryApp .not te (.bool b.not), b.not, ?_, rfl⟩

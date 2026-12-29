@@ -129,6 +129,7 @@ theorem Policy.toExpr_ofCedar (p : Cedar.Spec.Policy) :
 theorem satisfied_ofCedar (θ : Leaves) (p : Cedar.Spec.Policy) (req : Request) (es : Entities) :
     satisfied θ (Policy.ofCedar p) req es = Cedar.Spec.satisfied p req es := by
   simp only [satisfied, Cedar.Spec.satisfied, Policy.toExpr_ofCedar, evaluate_ofCedar]
+  exact decide_eq_decide.mpr Iff.rfl
 
 theorem hasError_ofCedar (θ : Leaves) (p : Cedar.Spec.Policy) (req : Request) (es : Entities) :
     hasError θ (Policy.ofCedar p) req es = Cedar.Spec.hasError p req es := by

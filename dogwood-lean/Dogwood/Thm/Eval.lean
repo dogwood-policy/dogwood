@@ -18,6 +18,9 @@ at every timepoint up to the candidates' bound `J`, under every valuation. `deno
 The proof follows the monitorability theorems. An `exists` holds exactly when one of its
 candidates witnesses it (`sat_exist_iff`), and the rows that satisfy an aggregate's body are
 drawn from its candidates (`rows_mem_product`), so searching the candidates loses nothing.
+`lastBelow_some` and `lastBelow_none` state what the evaluator's search of the history finds.
+Stopping the search at the newest timepoint that passes its test loses nothing. For `since`, this
+holds because the timepoints after an older anchor include those after the newest one.
 -/
 
 namespace Dogwood.Thm
@@ -29,6 +32,11 @@ open Cedar.Spec (Value)
 
 theorem holds_iff (op : CmpOp) (a b : CVal) : CmpOp.holds op a b = true ↔ op.Holds a b := by
   cases op <;> cases a <;> cases b <;> simp [CmpOp.holds, CmpOp.Holds]
+  -- An ordering of two values that are not `Long`s holds only for two decimals.
+  all_goals
+    rename_i v w
+    rcases v with _ | _ | _ | x <;> rcases w with _ | _ | _ | y <;> try simp
+    cases x <;> cases y <;> simp
 
 theorem matchesB_iff (e : Event) (v : Valuation) (t : Term) (w : Value) :
     matchesB e v t w = true ↔ t.Matches e v w := by
@@ -56,7 +64,7 @@ theorem uniq_go_spec {α : Type} [BEq α] [LawfulBEq α] :
   | x :: xs, acc, h => by
     by_cases hx : x ∈ acc
     · have hc : acc.contains x = true := List.contains_iff_mem.mpr hx
-      simp only [uniq.go, hc, if_true]
+      simp only [uniq.go, hc, ite_true]
       obtain ⟨h1, h2⟩ := uniq_go_spec xs acc h
       refine ⟨h1, fun y => ?_⟩
       rw [h2]
@@ -73,7 +81,7 @@ theorem uniq_go_spec {α : Type} [BEq α] [LawfulBEq α] :
         cases h' : acc.contains x
         · rfl
         · exact absurd (List.contains_iff_mem.mp h') hx
-      simp only [uniq.go, hc, Bool.false_eq_true, if_false]
+      simp only [uniq.go, hc, Bool.false_eq_true, ite_false]
       obtain ⟨h1, h2⟩ := uniq_go_spec xs (x :: acc) (List.nodup_cons.mpr ⟨hx, h⟩)
       refine ⟨h1, fun y => ?_⟩
       rw [h2]
@@ -230,6 +238,39 @@ theorem bindingValue?_spec {x : VarName} : {φ : Formula} → {t : Term} →
   | .since _ _ _, _, h, _, _ | .pred _ _ _, _, h, _, _
   | .tp _, _, h, _, _ => by simp [bindingValue?] at h
 
+/-! ## Searching the history -/
+
+/-- The timepoint `lastBelow` finds is before `j`, satisfies `p`, and no later timepoint before `j`
+satisfies `p`. -/
+theorem lastBelow_some {p : Nat → Bool} : ∀ {j k : Nat}, lastBelow p j = some k →
+    k < j ∧ p k = true ∧ ∀ k', k < k' → k' < j → p k' = false
+  | 0, _, h => by simp [lastBelow] at h
+  | j + 1, k, h => by
+    unfold lastBelow at h
+    split at h
+    · rename_i hp
+      cases h
+      exact ⟨by omega, hp, fun k' h1 h2 => by omega⟩
+    · rename_i hp
+      obtain ⟨h1, h2, h3⟩ := lastBelow_some h
+      refine ⟨by omega, h2, fun k' h4 h5 => ?_⟩
+      by_cases hk : k' = j
+      · subst hk; simpa using hp
+      · exact h3 k' h4 (by omega)
+
+/-- When `lastBelow` finds nothing, no timepoint before `j` satisfies `p`. -/
+theorem lastBelow_none {p : Nat → Bool} : ∀ {j : Nat}, lastBelow p j = none →
+    ∀ k, k < j → p k = false
+  | 0, _, _, h => by omega
+  | j + 1, h, k, hk => by
+    unfold lastBelow at h
+    split at h
+    · cases h
+    · rename_i hp
+      by_cases hkj : k = j
+      · subst hkj; simpa using hp
+      · exact lastBelow_none h k (by omega)
+
 /-! ## Correctness -/
 
 section
@@ -240,9 +281,6 @@ variable (ι : ImplChoices) (rate : TickRate) (σ : Trace) (e : Event) (vis : Na
 include hvis
 
 set_option linter.unusedSectionVars false
-
-theorem visB_false_iff (k : Nat) : visB k = false ↔ ¬ vis k := by
-  rw [← hvis]; simp
 
 mutual
 
@@ -259,47 +297,96 @@ theorem eval_iff : (φ : Formula) → φ.Safe (fun _ => True) → ∀ (v : Valua
     rw [← eval_iff φ hs.2 v j hj]
     cases eval ι rate σ e visB J v j φ <;> simp
   | .formerly w φ, hs, v, j, hj => by
-    simp only [eval, Sat, List.any_eq_true, List.mem_range, Bool.and_eq_true, hvis, inWindowB_iff]
-    constructor
-    · rintro ⟨k, hk, ⟨hv, hw⟩, he⟩
-      exact ⟨k, by omega, hv, hw, (eval_iff φ hs v k (by omega)).mp he⟩
-    · rintro ⟨k, hk, hv, hw, hs'⟩
-      exact ⟨k, by omega, ⟨hv, hw⟩, (eval_iff φ hs v k (by omega)).mpr hs'⟩
+    simp only [eval, Sat]
+    cases h : lastBelow (fun k => visB k && inWindowB rate σ j k w && eval ι rate σ e visB J v k φ)
+        (j + 1) with
+    | none =>
+      have hnone := lastBelow_none h
+      simp only [Option.isSome_none, Bool.false_eq_true, false_iff, not_exists, not_and]
+      intro k hk hv hw hsat
+      have := hnone k (by omega)
+      rw [(hvis k).mpr hv, (inWindowB_iff σ j k w).mpr hw, (eval_iff φ hs v k (by omega)).mpr hsat]
+        at this
+      cases this
+    | some k =>
+      obtain ⟨hk, hp, _⟩ := lastBelow_some h
+      simp only [Bool.and_eq_true] at hp
+      simp only [Option.isSome_some, true_iff]
+      exact ⟨k, by omega, (hvis k).mp hp.1.1, (inWindowB_iff σ j k w).mp hp.1.2,
+        (eval_iff φ hs v k (by omega)).mp hp.2⟩
   | .previous w φ, hs, v, j, hj => by
-    simp only [eval, Sat, List.any_eq_true, List.all_eq_true, List.mem_range, Bool.and_eq_true,
-      Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, hvis, inWindowB_iff,
-      visB_false_iff vis visB hvis]
-    constructor
-    · rintro ⟨k, hk, ⟨⟨hv, hlast⟩, hw⟩, he⟩
-      refine ⟨k, hk, hv, fun k' h1 h2 => ?_, hw, (eval_iff φ hs v k (by omega)).mp he⟩
-      rcases hlast k' h2 with h | h
-      · exact absurd h1 h
-      · exact h
-    · rintro ⟨k, hk, hv, hlast, hw, hs'⟩
-      refine ⟨k, hk, ⟨⟨hv, fun k' h2 => ?_⟩, hw⟩, (eval_iff φ hs v k (by omega)).mpr hs'⟩
-      by_cases h1 : k < k'
-      · exact .inr (hlast k' h1 h2)
-      · exact .inl h1
+    simp only [eval, Sat]
+    cases h : lastBelow visB j with
+    | none =>
+      have hnone := lastBelow_none h
+      simp only [Option.any_none, Bool.false_eq_true, false_iff, not_exists, not_and]
+      intro k hk hv
+      have := hnone k hk
+      rw [(hvis k).mpr hv] at this
+      cases this
+    | some k₀ =>
+      obtain ⟨hlt, hv₀, hlast⟩ := lastBelow_some h
+      simp only [Option.any_some, Bool.and_eq_true, inWindowB_iff]
+      rw [eval_iff φ hs v k₀ (by omega)]
+      constructor
+      · rintro ⟨hw, hsat⟩
+        refine ⟨k₀, hlt, (hvis k₀).mp hv₀, fun k' h1 h2 hv' => ?_, hw, hsat⟩
+        have := hlast k' h1 h2
+        rw [(hvis k').mpr hv'] at this
+        cases this
+      · rintro ⟨k, hk, hv, hl, hw, hsat⟩
+        have hkk : k = k₀ := by
+          rcases Nat.lt_trichotomy k k₀ with h' | h' | h'
+          · exact absurd ((hvis k₀).mp hv₀) (hl k₀ h' hlt)
+          · exact h'
+          · have := hlast k h' hk
+            rw [(hvis k).mpr hv] at this
+            cases this
+        subst hkk
+        exact ⟨hw, hsat⟩
   | .since φ w ψ, hs, v, j, hj => by
     have hφ := Formula.safe_mono φ (fun _ _ => trivial) hs.2.2
-    simp only [eval, Sat, List.any_eq_true, List.all_eq_true, List.mem_range, Bool.and_eq_true,
-      Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, hvis, inWindowB_iff,
-      visB_false_iff vis visB hvis]
-    constructor
-    · rintro ⟨k, hk, ⟨⟨hv, hw⟩, hs'⟩, hall⟩
-      refine ⟨k, by omega, hv, hw, (eval_iff ψ hs.1 v k (by omega)).mp hs',
-        fun k' h1 h2 hv' => ?_⟩
-      rcases hall k' (by omega) with (h | h) | h
-      · exact absurd h1 h
-      · exact absurd hv' h
-      · exact (eval_iff φ hφ v k' (by omega)).mp h
-    · rintro ⟨k, hk, hv, hw, hs', hall⟩
-      refine ⟨k, by omega, ⟨⟨hv, hw⟩, (eval_iff ψ hs.1 v k (by omega)).mpr hs'⟩, fun k' h2 => ?_⟩
-      by_cases h1 : k < k'
-      · by_cases hv' : vis k'
-        · exact .inr ((eval_iff φ hφ v k' (by omega)).mpr (hall k' h1 (by omega) hv'))
-        · exact .inl (.inr hv')
-      · exact .inl (.inl h1)
+    simp only [eval, Sat]
+    cases h : lastBelow (fun k => visB k && inWindowB rate σ j k w && eval ι rate σ e visB J v k ψ)
+        (j + 1) with
+    | none =>
+      -- Without an anchor, `since` fails whatever its left operand.
+      have hnone := lastBelow_none h
+      simp only [Option.any_none, Bool.false_eq_true, false_iff, not_exists, not_and]
+      intro k hk hv hw hψ _
+      have := hnone k (by omega)
+      rw [(hvis k).mpr hv, (inWindowB_iff σ j k w).mpr hw, (eval_iff ψ hs.1 v k (by omega)).mpr hψ]
+        at this
+      cases this
+    | some k₀ =>
+      -- Only the newest anchor needs checking, because the timepoints after an older anchor
+      -- include those after the newest one.
+      obtain ⟨hk₀, hp₀, hnewer⟩ := lastBelow_some h
+      simp only [Bool.and_eq_true] at hp₀
+      simp only [Option.any_some, List.all_eq_true, List.mem_range, Bool.or_eq_true,
+        Bool.not_eq_true', decide_eq_false_iff_not]
+      constructor
+      · intro hall
+        refine ⟨k₀, by omega, (hvis k₀).mp hp₀.1.1, (inWindowB_iff σ j k₀ w).mp hp₀.1.2,
+          (eval_iff ψ hs.1 v k₀ (by omega)).mp hp₀.2, fun k' h1 h2 hv' => ?_⟩
+        rcases hall k' (by omega) with (h' | h') | h'
+        · exact absurd h1 h'
+        · rw [(hvis k').mpr hv'] at h'; cases h'
+        · exact (eval_iff φ hφ v k' (by omega)).mp h'
+      · rintro ⟨k, hk, hv, hw, hψ, hall⟩
+        have hle : k ≤ k₀ := by
+          refine Nat.le_of_not_lt fun hgt => ?_
+          have := hnewer k hgt (by omega)
+          rw [(hvis k).mpr hv, (inWindowB_iff σ j k w).mpr hw,
+            (eval_iff ψ hs.1 v k (by omega)).mpr hψ] at this
+          cases this
+        intro k' hk'
+        by_cases h1 : k₀ < k'
+        · cases hv' : visB k'
+          · exact .inl (.inr rfl)
+          · exact .inr ((eval_iff φ hφ v k' (by omega)).mpr
+              (hall k' (by omega) (by omega) ((hvis k').mp hv')))
+        · exact .inl (.inl h1)
   | .pred a kd args, _, v, j, _ => by
     simp only [eval, Sat]
     cases hσ : σ[j]? with
@@ -340,7 +427,7 @@ theorem eval_iff : (φ : Formula) → φ.Safe (fun _ => True) → ∀ (v : Valua
           Denotes ι rate σ e vis v j t (CVal.ofTVal w) := by
         intro w hs
         obtain ⟨c, hd, w', hw', rfl⟩ := hsat hs
-        simp only [Valuation.bind, if_true, Option.some.injEq] at hw'
+        simp only [Valuation.bind, ite_true, Option.some.injEq] at hw'
         subst hw'
         refine (denotes_congr_val t _ _ j (fun y hy => ?_) _).mp hd
         have hy' : y ≠ x.name := fun h => hxt (h ▸ hy)

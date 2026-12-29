@@ -19,9 +19,10 @@ temporal counterpart is a new case of it and of the agreement proofs.
   timepoint, with a store that reads entities as the event supplies them (`StoreFits`, which
   every decision's store satisfies). Two shapes are excluded (`Fits`): an attribute access
   through an entity other than the scope's root (a temporal path descends records only, where
-  Cedar also reads an entity's attributes), and an ordering of `datetime`s or `duration`s (the
-  temporal orderings apply to `Long`s only). Arithmetic agrees where Cedar evaluates it, so where
-  it does not overflow, and then under every reading.
+  Cedar also reads an entity's attributes), and an ordering of values other than `Long`s (Cedar's
+  `<` and `<=` also order `datetime`s and `duration`s, and the temporal orderings also order
+  `decimal`s). Arithmetic agrees where Cedar evaluates it, so where it does not overflow, and then
+  under every reading.
 * **Predicate arguments** (`matches_toTerm`, `sat_pred_toArgs_iff`): a translated term as a
   predicate argument matches a logged value exactly when Cedar's `==` holds between the
   expression, at the current request, and the value; so a predicate whose arguments are
@@ -45,16 +46,17 @@ temporal counterpart is a new case of it and of the agreement proofs.
   `Bool` that fits, and supplies the scope entities whose attributes `φ` reads. The leaf invokes
   no provider; its scope reads are checked (check 6).
 * **A valid policy set** (`authorize_toTemporal_of_valid`): for a valid policy set, the
-  replacement changes no outcome at a timepoint where the leaf is well-typed, the scope entities
-  are supplied, and Cedar's arithmetic does not overflow. Typing discharges the rest
-  (`fits_of_wellTyped`): at an event that is an instance of the request's environment and where
-  the leaf's facts hold, a typed attribute access resolves through records, and a typed ordering
-  compares `Long`s, so Cedar evaluates `e` to a `Bool` that fits, or overflows. Validity is asked
-  of the Cedar original and typing of the leaf, not validity of the set with the leaf: a
-  translation reads only the decision event, so it monitors nothing, and validation rejects it as
-  a leaf of its own (`toTemporal_not_monitorsTime`), a rule with no semantic consequence. Cedar's
-  typing alone does not suffice either: it admits accesses through entities and orderings of
-  `datetime`s and `duration`s, which `Fits` excludes.
+  replacement changes no outcome at a timepoint where the leaf is well-typed with its orderings
+  typed as `Long`s (`OrdersLongs`), the scope entities are supplied, and Cedar's arithmetic does
+  not overflow. Typing discharges the rest (`fits_of_wellTyped`): at an event that is an instance
+  of the request's environment and where the leaf's facts hold, a typed attribute access resolves
+  through records, and an ordering typed as `Long`s compares `Long`s, so Cedar evaluates `e` to a
+  `Bool` that fits, or overflows. Typing alone admits an ordering of two `decimal`s, which Cedar's
+  `<` and `<=` evaluate to a type error. Validity is asked of the Cedar original and typing of the
+  leaf, not validity of the set with the leaf: a translation reads only the decision event, so it
+  monitors nothing, and validation rejects it as a leaf of its own (`toTemporal_not_monitorsTime`),
+  a rule with no semantic consequence. Cedar's typing alone does not suffice either: it admits
+  accesses through entities and orderings of `datetime`s and `duration`s, which `Fits` excludes.
 
 Where Cedar errs, the temporal semantics has no error: an unresolved term makes its comparison
 false, and a negation of it true. That is why the agreements are stated where Cedar evaluates
@@ -110,6 +112,11 @@ def toTerm : Cedar.Spec.Expr → Option Term
   | .binaryApp .add x y => do pure (.arith .add (← toTerm x) (← toTerm y))
   | .binaryApp .sub x y => do pure (.arith .sub (← toTerm x) (← toTerm y))
   | .binaryApp .mul x y => do pure (.arith .mul (← toTerm x) (← toTerm y))
+  -- A fallback for each constructor that the cases above match only in part. Without them,
+  -- Lean 4.36 runs out of heartbeats when it generates the equation lemmas of the definition.
+  | .call _ _ => none
+  | .var _ => none
+  | .binaryApp _ _ _ => none
   | _ => none
 
 /-- **A Cedar expression as a temporal condition**: a comparison of two terms with `==`, `<`, or
@@ -121,6 +128,9 @@ def toTemporal : Cedar.Spec.Expr → Option Formula
   | .and x y => do pure (.and (← toTemporal x) (← toTemporal y))
   | .or x y => do pure (.not (.and (.not (← toTemporal x)) (.not (← toTemporal y))))
   | .unaryApp .not x => do pure (.not (← toTemporal x))
+  -- As in `toTerm`: a fallback for each constructor matched only in part.
+  | .binaryApp _ _ _ => none
+  | .unaryApp _ _ => none
   | _ => none
 
 /-! ## Where the two agree -/
@@ -1206,6 +1216,14 @@ theorem evaluate_toTerm (hc : ev.context = req.context) (hpr : ev.principal = so
 
 end
 
+/-- **The orderings of a translation compare `Long`s** in the typing context `C`. Cedar's `<`
+and `<=` apply to `Long`s and not to `decimal`s, where the temporal orderings apply to both. -/
+def OrdersLongs (C : TypingCtx) : Formula → Prop
+  | .cmp op l r => op.IsOrder → Term.Typed C [] l (.cedar .int) ∧ Term.Typed C [] r (.cedar .int)
+  | .and φ ψ => OrdersLongs C φ ∧ OrdersLongs C ψ
+  | .not φ => OrdersLongs C φ
+  | _ => True
+
 section
 
 variable {C : TypingCtx} {req : Request} {es : Entities} {ev : Event}
@@ -1229,17 +1247,18 @@ private theorem as_bool_error {r : Cedar.Spec.Result Value}
   subst h
   rfl
 
-/-- **A well-typed translation fits, and Cedar evaluates its expression to a `Bool`, or
-overflows**, at a decision event that is an instance of the typing environment, carries the
-request's context, principal, and resource, supplies the scope entities the translation reads,
-and whose facts hold, with a store that reads declared entities as the event supplies them. -/
+/-- **A well-typed translation whose orderings compare `Long`s fits, and Cedar evaluates its
+expression to a `Bool`, or overflows**, at a decision event that is an instance of the typing
+environment, carries the request's context, principal, and resource, supplies the scope entities
+the translation reads, and whose facts hold, with a store that reads declared entities as the
+event supplies them. -/
 theorem fits_of_wellTyped (hc : ev.context = req.context)
     (hpr : ev.principal = some req.principal) (hrs : ev.resource = some req.resource)
     (he : ev.InstanceOf C.env) (hf : ∀ g ∈ C.facts, g.Holds ev) (hst : StoreReads es ev C.env) :
     (e : Cedar.Spec.Expr) → (φ : Formula) → toTemporal e = some φ → φ.WellTyped C [] →
-      (∀ r ∈ φ.scopeReads, ev.Supplies C.env r) →
+      OrdersLongs C φ → (∀ r ∈ φ.scopeReads, ev.Supplies C.env r) →
       Fits req es e ∧ BoolOrOverflow (Cedar.Spec.evaluate e req es)
-  | .binaryApp .eq x y, φ, hφ, hwt, hsup => by
+  | .binaryApp .eq x y, φ, hφ, hwt, _, hsup => by
     simp only [toTemporal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hφ
     obtain ⟨tx, htx, ty, hty, rfl⟩ := hφ
@@ -1252,40 +1271,39 @@ theorem fits_of_wellTyped (hc : ev.context = req.context)
         (fun r h => hsup r (.inr h))
       exact ⟨by simp only [Fits]; exact ⟨hfx, hfy⟩,
         cmp_result hvx hvy fun vx vy _ _ => ⟨vx == vy, by simp [Cedar.Spec.apply₂]⟩⟩
-    | ord hord _ _ => exact absurd hord (by simp [CmpOp.IsOrder])
-  | .binaryApp .less x y, φ, hφ, hwt, hsup | .binaryApp .lessEq x y, φ, hφ, hwt, hsup => by
+    | ord hord _ _ | ordDecimal hord _ _ => exact absurd hord (by simp [CmpOp.IsOrder])
+  | .binaryApp .less x y, φ, hφ, _, hlong, hsup
+  | .binaryApp .lessEq x y, φ, hφ, _, hlong, hsup => by
     simp only [toTemporal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hφ
     obtain ⟨tx, htx, ty, hty, rfl⟩ := hφ
     simp only [Formula.scopeReads, List.mem_append] at hsup
-    cases hwt with
-    | eq hord _ _ _ => exact absurd (by simp [CmpOp.IsOrder]) hord
-    | ord _ hx hy =>
-      obtain ⟨hfx, hvx⟩ := evaluate_toTerm hc hpr hrs he hf hst x tx _ htx hx
-        (fun r h => hsup r (.inl h))
-      obtain ⟨hfy, hvy⟩ := evaluate_toTerm hc hpr hrs he hf hst y ty _ hty hy
-        (fun r h => hsup r (.inr h))
-      refine ⟨?_, cmp_result hvx hvy fun vx vy hsx hsy => ?_⟩
-      · simp only [Fits]
-        refine ⟨hfx, hfy, fun vx' vy' hx' hy' => ⟨?_, ?_⟩⟩
-        · rcases hvx with ⟨vx, hvx, hsx⟩ | hvx <;> rw [hvx] at hx' <;> cases hx'
-          exact int_of_hasSort hsx
-        · rcases hvy with ⟨vy, hvy, hsy⟩ | hvy <;> rw [hvy] at hy' <;> cases hy'
-          exact int_of_hasSort hsy
-      · obtain ⟨i, rfl⟩ := int_of_hasSort hsx
-        obtain ⟨k, rfl⟩ := int_of_hasSort hsy
-        simp only [Cedar.Spec.apply₂]
-        exact ⟨_, rfl⟩
-  | .and x y, φ, hφ, hwt, hsup => by
+    obtain ⟨hx, hy⟩ := hlong trivial
+    obtain ⟨hfx, hvx⟩ := evaluate_toTerm hc hpr hrs he hf hst x tx _ htx hx
+      (fun r h => hsup r (.inl h))
+    obtain ⟨hfy, hvy⟩ := evaluate_toTerm hc hpr hrs he hf hst y ty _ hty hy
+      (fun r h => hsup r (.inr h))
+    refine ⟨?_, cmp_result hvx hvy fun vx vy hsx hsy => ?_⟩
+    · simp only [Fits]
+      refine ⟨hfx, hfy, fun vx' vy' hx' hy' => ⟨?_, ?_⟩⟩
+      · rcases hvx with ⟨vx, hvx, hsx⟩ | hvx <;> rw [hvx] at hx' <;> cases hx'
+        exact int_of_hasSort hsx
+      · rcases hvy with ⟨vy, hvy, hsy⟩ | hvy <;> rw [hvy] at hy' <;> cases hy'
+        exact int_of_hasSort hsy
+    · obtain ⟨i, rfl⟩ := int_of_hasSort hsx
+      obtain ⟨k, rfl⟩ := int_of_hasSort hsy
+      simp only [Cedar.Spec.apply₂]
+      exact ⟨_, rfl⟩
+  | .and x y, φ, hφ, hwt, hlong, hsup => by
     simp only [toTemporal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hφ
     obtain ⟨φx, hφx, φy, hφy, rfl⟩ := hφ
     simp only [Formula.scopeReads, List.mem_append] at hsup
     cases hwt with
     | and hx hy =>
-      obtain ⟨fx, hbx⟩ := fits_of_wellTyped hc hpr hrs he hf hst x φx hφx hx
+      obtain ⟨fx, hbx⟩ := fits_of_wellTyped hc hpr hrs he hf hst x φx hφx hx hlong.1
         (fun r h => hsup r (.inl h))
-      obtain ⟨fy, hby⟩ := fits_of_wellTyped hc hpr hrs he hf hst y φy hφy hy
+      obtain ⟨fy, hby⟩ := fits_of_wellTyped hc hpr hrs he hf hst y φy hφy hy hlong.2
         (fun r h => hsup r (.inr h))
       refine ⟨by simp only [Fits]; exact ⟨fx, fy⟩, ?_⟩
       rcases hbx with ⟨bx, hbx⟩ | hbx
@@ -1296,11 +1314,12 @@ theorem fits_of_wellTyped (hc : ev.context = req.context)
           · exact .inl ⟨b', by simp [Cedar.Spec.evaluate, as_bool_ok.mpr hbx, as_bool_ok.mpr hby]⟩
           · exact .inr (by simp [Cedar.Spec.evaluate, as_bool_ok.mpr hbx, as_bool_error hby])
       · exact .inr (by simp [Cedar.Spec.evaluate, as_bool_error hbx])
-  | .or x y, φ, hφ, hwt, hsup => by
+  | .or x y, φ, hφ, hwt, hlong, hsup => by
     simp only [toTemporal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hφ
     obtain ⟨φx, hφx, φy, hφy, rfl⟩ := hφ
     simp only [Formula.scopeReads, List.mem_append] at hsup
+    simp only [OrdersLongs] at hlong
     cases hwt with
     | not h =>
       cases h with
@@ -1309,9 +1328,9 @@ theorem fits_of_wellTyped (hc : ev.context = req.context)
         | not hx =>
           cases hy with
           | not hy =>
-            obtain ⟨fx, hbx⟩ := fits_of_wellTyped hc hpr hrs he hf hst x φx hφx hx
+            obtain ⟨fx, hbx⟩ := fits_of_wellTyped hc hpr hrs he hf hst x φx hφx hx hlong.1
               (fun r h => hsup r (.inl h))
-            obtain ⟨fy, hby⟩ := fits_of_wellTyped hc hpr hrs he hf hst y φy hφy hy
+            obtain ⟨fy, hby⟩ := fits_of_wellTyped hc hpr hrs he hf hst y φy hφy hy hlong.2
               (fun r h => hsup r (.inr h))
             refine ⟨by simp only [Fits]; exact ⟨fx, fy⟩, ?_⟩
             rcases hbx with ⟨bx, hbx⟩ | hbx
@@ -1324,28 +1343,28 @@ theorem fits_of_wellTyped (hc : ev.context = req.context)
                 · exact .inr (by
                     simp [Cedar.Spec.evaluate, as_bool_ok.mpr hbx, as_bool_error hby])
             · exact .inr (by simp [Cedar.Spec.evaluate, as_bool_error hbx])
-  | .unaryApp .not x, φ, hφ, hwt, hsup => by
+  | .unaryApp .not x, φ, hφ, hwt, hlong, hsup => by
     simp only [toTemporal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hφ
     obtain ⟨φx, hφx, rfl⟩ := hφ
     simp only [Formula.scopeReads] at hsup
     cases hwt with
     | not hx =>
-      obtain ⟨fx, hbx⟩ := fits_of_wellTyped hc hpr hrs he hf hst x φx hφx hx hsup
+      obtain ⟨fx, hbx⟩ := fits_of_wellTyped hc hpr hrs he hf hst x φx hφx hx hlong hsup
       refine ⟨by simp only [Fits]; exact fx, ?_⟩
       rcases hbx with ⟨bx, hbx⟩ | hbx
       · exact .inl ⟨!bx, by simp [Cedar.Spec.evaluate, hbx, Cedar.Spec.apply₁]⟩
       · exact .inr (by simp [Cedar.Spec.evaluate, hbx])
-  | .lit _, _, hφ, _, _ | .var _, _, hφ, _, _ | .ite .., _, hφ, _, _
-  | .unaryApp .neg _, _, hφ, _, _ | .unaryApp .isEmpty _, _, hφ, _, _
-  | .unaryApp (.like _) _, _, hφ, _, _ | .unaryApp (.is _) _, _, hφ, _, _
-  | .binaryApp .mem .., _, hφ, _, _ | .binaryApp .hasTag .., _, hφ, _, _
-  | .binaryApp .getTag .., _, hφ, _, _ | .binaryApp .add .., _, hφ, _, _
-  | .binaryApp .sub .., _, hφ, _, _ | .binaryApp .mul .., _, hφ, _, _
-  | .binaryApp .contains .., _, hφ, _, _ | .binaryApp .containsAll .., _, hφ, _, _
-  | .binaryApp .containsAny .., _, hφ, _, _ | .getAttr .., _, hφ, _, _
-  | .hasAttr .., _, hφ, _, _ | .extHasAttr .., _, hφ, _, _ | .set .., _, hφ, _, _
-  | .record .., _, hφ, _, _ | .call .., _, hφ, _, _ => by
+  | .lit _, _, hφ, _, _, _ | .var _, _, hφ, _, _, _ | .ite .., _, hφ, _, _, _
+  | .unaryApp .neg _, _, hφ, _, _, _ | .unaryApp .isEmpty _, _, hφ, _, _, _
+  | .unaryApp (.like _) _, _, hφ, _, _, _ | .unaryApp (.is _) _, _, hφ, _, _, _
+  | .binaryApp .mem .., _, hφ, _, _, _ | .binaryApp .hasTag .., _, hφ, _, _, _
+  | .binaryApp .getTag .., _, hφ, _, _, _ | .binaryApp .add .., _, hφ, _, _, _
+  | .binaryApp .sub .., _, hφ, _, _, _ | .binaryApp .mul .., _, hφ, _, _, _
+  | .binaryApp .contains .., _, hφ, _, _, _ | .binaryApp .containsAll .., _, hφ, _, _, _
+  | .binaryApp .containsAny .., _, hφ, _, _, _ | .getAttr .., _, hφ, _, _, _
+  | .hasAttr .., _, hφ, _, _, _ | .extHasAttr .., _, hφ, _, _, _ | .set .., _, hφ, _, _, _
+  | .record .., _, hφ, _, _, _ | .call .., _, hφ, _, _, _ => by
     simp [toTemporal] at hφ
 
 end
@@ -1888,7 +1907,7 @@ theorem termFits_of_typeIn (hc : ev.context = req.context)
         obtain ⟨c, q, hq⟩ := List.exists_cons_of_ne_nil (by simp : p ++ [b] ≠ [])
         have hty' := hty
         rw [hq] at hty'
-        simp only [Provider.Arg.typeIn?, ← hq, Bool.false_eq_true, ↓reduceIte,
+        simp only [Provider.Arg.typeIn?, ← hq,
           Option.bind_eq_some_iff] at hty'
         obtain ⟨rty, hrty, hT⟩ := hty'
         -- The scope entity, of the scope's type.
@@ -2520,14 +2539,16 @@ theorem toTemporal_not_monitorsTime {e : Cedar.Spec.Expr} {φ : Formula}
 /-- **For a valid policy set, writing a Cedar condition as a well-typed temporal leaf changes no
 decision**: for a valid policy set, replacing the condition `ofCedar e` of a rule by
 `temporal { φ }`, `φ` the translation of `e`, well-typed at its position in every environment
-the rule admits (as validation asks of a leaf), gives the same outcome at a timepoint of a trace,
-under every reading, where the decision event supplies the scope entities the translation reads
-when the rule's scope holds (`authorize_toTemporal_missing`), and where Cedar's arithmetic does
-not overflow. Typing excludes the other errors where the two would differ: at a decision event
-that passes the checks and evaluates the condition, a typed attribute access resolves through
-records, and a typed ordering compares `Long`s, so Cedar evaluates `e` to a `Bool` that fits, or
-overflows (`fits_of_wellTyped`). An overflow cannot be excluded by typing, and the temporal
-arithmetic of a reading other than `error` gives it a value where Cedar errs.
+the rule admits (as validation asks of a leaf) and with its orderings typed as `Long`s there
+(`OrdersLongs`), gives the same outcome at a timepoint of a trace, under every reading, where the
+decision event supplies the scope entities the translation reads when the rule's scope holds
+(`authorize_toTemporal_missing`), and where Cedar's arithmetic does not overflow. Typing excludes
+the other errors where the two would differ: at a decision event that passes the checks and
+evaluates the condition, a typed attribute access resolves through records, and an ordering typed
+as `Long`s compares `Long`s, so Cedar evaluates `e` to a `Bool` that fits, or overflows
+(`fits_of_wellTyped`). An overflow cannot be excluded by typing, and the temporal arithmetic of a
+reading other than `error` gives it a value where Cedar errs. Typing alone admits an ordering of
+two `decimal`s, which Cedar's `<` and `<=` evaluate to a type error.
 
 The policy set with the leaf is not valid: the leaf monitors nothing
 (`toTemporal_not_monitorsTime`), a rule with no semantic consequence; validity is asked of the
@@ -2541,6 +2562,9 @@ theorem authorize_toTemporal_of_valid {ι : ImplChoices} {P : PolicySet} {ω : P
     (hwt : ∀ F, ((.inl φ : Leaf), F) ∈
         (q.withCondition pre ⟨k, .temporal φ⟩ post).toExpr.leafFacts [] →
       ∀ env ∈ P.envsOf q, φ.WellTyped (P.typingCtx env F) [])
+    (hlong : ∀ F, ((.inl φ : Leaf), F) ∈
+        (q.withCondition pre ⟨k, .temporal φ⟩ post).toExpr.leafFacts [] →
+      ∀ env ∈ P.envsOf q, OrdersLongs (P.typingCtx env F) φ)
     (hsup : ∀ p pr rs, σ[n]? = some p → p.event.principal = some pr →
       p.event.resource = some rs →
       q.ScopeHolds (p.event.request pr rs) (P.decisionEntities p.event) →
@@ -2568,7 +2592,7 @@ theorem authorize_toTemporal_of_valid {ι : ImplChoices} {P : PolicySet} {ω : P
   obtain ⟨hfit, hb⟩ := fits_of_wellTyped (C := P.typingCtx env F)
     (req := p.event.request pr rs) (es := P.decisionEntities p.event) rfl ha.principal
     ha.resource (instanceOf_of_admits ha hreq) hfacts (storeReads_decisionEntities hv henv p.event)
-    e φ hφ (hwt F hmem env henvq) hsupp
+    e φ hφ (hwt F hmem env henvq) (hlong F hmem env henvq) hsupp
   rcases hb with hb | hb
   · exact ⟨hfit, hb⟩
   · exact absurd hb (hnov p pr rs hσ ha hs hpre)

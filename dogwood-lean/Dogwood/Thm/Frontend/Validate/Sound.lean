@@ -5,6 +5,7 @@ import Dogwood.Thm.Frontend.Validate.Typing
 import Dogwood.Thm.Frontend.Validate.Monitor
 import Dogwood.Thm.Frontend.Validate.Provider
 import Dogwood.Thm.SafetyDecide
+import Dogwood.Thm.SafetyFast
 import Dogwood.Thm.Frontend.Validate.CedarRename
 
 /-!
@@ -435,7 +436,7 @@ theorem provider_position (hT : l.leafFormulas = .ok T) (hPr : l.providerCalls =
   | false =>
     simp only [readLeaf, Sum.inr.injEq] at hrl
     have hpa := mem_hoistedReads _ _ _ hr
-    simp only [Bool.false_eq_true, if_false] at hpa
+    simp only [Bool.false_eq_true, ite_false] at hpa
     obtain ⟨c', hc'⟩ := lookup_eq_some_of_contains hpa
     rw [hc', Option.getD_some] at hrl
     subst hrl
@@ -778,7 +779,7 @@ theorem provider_read (hT : l.leafFormulas = .ok T) (hPr : l.providerCalls = .ok
       (providerDeclsToSpec l.declarations l.schema).1.find? ((Pr.lookup a).getD default).function =
         some (crateSignature g.entityTypeNames ((Pr.lookup a).getD default).function d) := by
   have hc := mem_allReads_contains hT hPr h
-  simp only [Bool.false_eq_true, if_false] at hc
+  simp only [Bool.false_eq_true, ite_false] at hc
   obtain ⟨c, hcl⟩ := lookup_eq_some_of_contains hc
   rw [hcl, Option.getD_some]
   obtain ⟨i, g, hgi, -, hR⟩ := exists_of_mem_forall₂ (providerCalls_forall₂ hPr) (mem_of_lookup hcl)
@@ -981,7 +982,7 @@ theorem read_of_id (hA : Assumptions l) {b : Bool} {i : String}
   obtain ⟨hlt, hlp, -, htr, hpr, -⟩ := namesOnce_spec hA.names
   cases b with
   | true =>
-    simp only [if_true] at h
+    simp only [ite_true] at h
     obtain ⟨f, hf, rfl⟩ := List.mem_map.mp h
     obtain ⟨j, hj⟩ := getElem?_of_mem' hf
     have hjl : j < l.temporalRules.length := by rw [hlt]; exact (List.getElem?_eq_some_iff.mp hj).1
@@ -991,7 +992,7 @@ theorem read_of_id (hA : Assumptions l) {b : Bool} {i : String}
     | none => rw [hr] at hk; cases hk
     | some xs => rw [hr] at hk; exact List.mem_flatten.mpr ⟨xs, List.mem_of_getElem? hr, hk⟩
   | false =>
-    simp only [Bool.false_eq_true, if_false] at h
+    simp only [Bool.false_eq_true, ite_false] at h
     obtain ⟨g, hg, rfl⟩ := List.mem_map.mp h
     obtain ⟨j, hj⟩ := getElem?_of_mem' hg
     have hjl : j < l.providerRules.length := by rw [hlp]; exact (List.getElem?_eq_some_iff.mp hj).1
@@ -1169,7 +1170,7 @@ theorem projected_complete (hcedar : cedarFindings l = []) :
   have hpol : l.policies ≠ [] := by simpa [projected] using hp
   simp only [projected]
   unfold cedarFindings at hcedar
-  rw [if_neg (by simpa [List.isEmpty_iff] using hpol)] at hcedar
+  rw [ite_eq_right (by simpa [List.isEmpty_iff] using hpol)] at hcedar
   split at hcedar
   · rename_i hinc
     simp only [incompleteNames, List.isEmpty_iff, List.append_eq_nil_iff, List.map_eq_nil_iff]
@@ -1196,7 +1197,7 @@ theorem projected_cedar (hT : l.leafFormulas = .ok T) (hPr : l.providerCalls = .
   have hval : Cedar.Validation.validate (cedarPolicies l) l.schema = .ok () := by
     unfold cedarFindings at hcedar
     have : l.policies.isEmpty = false := by simpa using hpol
-    rw [if_neg (by simp [this])] at hcedar
+    rw [ite_eq_right (by simp [this])] at hcedar
     split at hcedar
     · split at hcedar
       · assumption
@@ -1351,11 +1352,11 @@ theorem projected_temporal (hT : l.leafFormulas = .ok T) (hPr : l.providerCalls 
         simp only [leafCtx, hG, Option.getD_some] at hg
         exact hsub g hg hr
       events := fun a kd ev hev => events_agree hS (derived_spec hA.derived) hev }
-  · have : Dogwood.Eval.isSafeB φ = true := by
+  · have : Dogwood.Eval.Fast.fastIsSafeB φ = true := by
       unfold parseChecked at hpc
       simp only [Bool.and_eq_true] at hpc
       exact hpc.2
-    exact (Dogwood.Thm.isSafeB_iff φ).mp this
+    exact (Dogwood.Thm.Fast.fastIsSafeB_iff φ).mp this
   · exact (checkTpDependence_eq_nil_iff φ).mp (leafFindings_tp hfin)
 
 theorem leafFindings_horizon {C : LeafCtx} {φ : Formula} (h : leafFindings C φ = [])

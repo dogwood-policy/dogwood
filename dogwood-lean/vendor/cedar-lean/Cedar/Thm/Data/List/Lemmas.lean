@@ -21,6 +21,7 @@ import all Cedar.Data.List -- inside this module, we're allowed to unfold defs i
 import Cedar.Thm.Data.Control
 public import Cedar.Thm.Data.List.Basic
 public import Batteries.Data.List.Basic
+import Batteries.Data.Except
 
 /-!
 
@@ -135,6 +136,16 @@ public theorem mem_attach₂ [SizeOf α] [SizeOf β] {as : List (α × β)} {pai
   intro h
   replace ⟨a, b, h, _⟩ := h ; subst pair
   simp [h]
+
+public theorem mem_attach₂_iff [SizeOf α] [SizeOf β] {xs : List (α × β)} {pair : {x : α × β // sizeOf x.snd < 1 + sizeOf xs}} :
+  pair ∈ xs.attach₂ ↔ pair.val ∈ xs
+:= by
+  constructor
+  · exact mem_attach₂
+  · intro h
+    unfold attach₂
+    rw [mem_pmap]
+    exact ⟨pair.val, h, rfl⟩
 
 @[simp]
 public theorem all_attach₂ [SizeOf α] [SizeOf β] {as : List (α × β)} {f : (α × β) → Bool} :
@@ -584,6 +595,11 @@ theorem mapM_pmap_subtype_snd [Monad m] [LawfulMonad m]
   simp only [bind_pure_comp]
   rw [← List.mapM'_eq_mapM]
   induction xs <;> simp [*]
+
+/-- Equation lemma for `List.mapM₁`, for clients that cannot unfold it. -/
+public theorem mapM₁_def [Monad m] {α β} (xs : List α) (f : {x : α // x ∈ xs} → m β) :
+  xs.mapM₁ f = xs.attach.mapM f
+:= by unfold mapM₁; rfl
 
 public theorem mapM₁_eq_mapM [Monad m] [LawfulMonad m]
   (f : α → m β)
@@ -2015,7 +2031,7 @@ public theorem map_restricted_id
       simp [hmem_x]
 
 public theorem findSome?_unique
-  [BEq α] [LawfulBEq α]
+  [BEq α]
   {l : List α} {x : α} {y : β}
   {f : α → Option β}
   (hfind : x ∈ l)
